@@ -33,8 +33,9 @@ const caseCard = (c, href) => `<a class="card row between" href="${href}">
 
 async function home() {
   const cases = await allCases(), due = cases.find(c => c.status === 'reviewed' && dueAt(c) && dueAt(c) <= Date.now() + 14 * 864e5);
-  app.innerHTML = `<h1>${t('Show your dentist every detail.')}</h1><p class="sub">${t('Guided photos, sent in about two minutes.')}</p>
-  <a class="primary" href="#/new">${t('Start a photo check')}</a>
+  app.innerHTML = `<div class="card lead"><h1>${t('Show your dentist every detail.')}</h1><p class="sub">${t('Guided photos, sent in about two minutes.')}</p>
+  <a class="primary" href="#/new">${t('Start a photo check')}</a></div>
+  <img class="hero" src="smile.svg" alt="" width="1026" height="570">
   <div class="row wrap" style="margin-top:10px"><button class="chip ${kid ? 'on' : ''}" id="kid" aria-pressed="${kid}">★ ${t('Kid mode')}</button><a class="chip" href="#/kit">${t('Photo kit and tips')}</a></div>
   ${due ? `<a class="card" href="#/result/${due.id}"><b>${t('Time for your recheck')}</b><div class="mute small">${date(dueAt(due))}</div></a>` : ''}
   <h2>${t('Your checks')}</h2>${cases.map(c => caseCard(c, '#/result/' + c.id)).join('') || `<div class="card mute">${t('Nothing yet.')} <button class="ghost" id="demo">${t('Load sample data')}</button></div>`}

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1026" height="570" viewBox="0 0 1026 570">
+<defs><clipPath id="m"><path d="M205 190 Q513 250 821 190 C836 184 850 196 846 214 C812 390 682 470 513 470 C344 470 214 390 180 214 C176 196 190 184 205 190Z"/></clipPath></defs>
+<rect width="1026" height="570" fill="#d5ecfb"/>
+<circle cx="513" cy="300" r="330" fill="#e6f4fd"/>
+<path d="M205 190 Q513 250 821 190 C836 184 850 196 846 214 C812 390 682 470 513 470 C344 470 214 390 180 214 C176 196 190 184 205 190Z" fill="#8e2f4a"/>
+<g clip-path="url(#m)">
+<path d="M330 470 C340 370 440 352 513 386 C586 352 686 370 696 470Z" fill="#f4798b"/>
+<path d="M513 388 V450" stroke="#d95f74" stroke-width="7" stroke-linecap="round"/>
+<rect x="196" y="150" width="62" height="139" rx="24" fill="#ffffff" stroke="#b9c6d6" stroke-width="5"/><rect x="258" y="150" width="68" height="157" rx="24" fill="#ffffff" stroke="#b9c6d6" stroke-width="5"/><rect x="326" y="150" width="74" height="171" rx="24" fill="#ffffff" stroke="#b9c6d6" stroke-width="5"/><rect x="400" y="150" width="113" height="187" rx="24" fill="#ffffff" stroke="#b9c6d6" stroke-width="5"/><rect x="513" y="150" width="113" height="187" rx="24" fill="#ffffff" stroke="#b9c6d6" stroke-width="5"/><rect x="626" y="150" width="74" height="171" rx="24" fill="#ffffff" stroke="#b9c6d6" stroke-width="5"/><rect x="700" y="150" width="68" height="157" rx="24" fill="#ffffff" stroke="#b9c6d6" stroke-width="5"/><rect x="768" y="150" width="62" height="139" rx="24" fill="#ffffff" stroke="#b9c6d6" stroke-width="5"/>
+<path d="M160 160 H866 V214 Q513 282 160 214Z" fill="#f58ea0"/>
+</g>
+<path d="M205 190 Q513 250 821 190 C836 184 850 196 846 214 C812 390 682 470 513 470 C344 470 214 390 180 214 C176 196 190 184 205 190Z" fill="none" stroke="#4a1f2e" stroke-width="14" stroke-linejoin="round"/>
+<path d="M436 286 V318" stroke="#dbe7f3" stroke-width="12" stroke-linecap="round"/>
+<g fill="#ffffff" stroke="#4a1f2e" stroke-width="6" stroke-linejoin="round">
+<path d="M858 92 Q866 130 904 138 Q866 146 858 184 Q850 146 812 138 Q850 130 858 92Z"/>
+<path d="M170 396 Q175 420 199 425 Q175 430 170 454 Q165 430 141 425 Q165 420 170 396Z"/></g>
+</svg>
