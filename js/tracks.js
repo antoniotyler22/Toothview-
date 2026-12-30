@@ -8,13 +8,14 @@ export const DECISIONS = {
 };
 export const trackLine = (c, t = s => s) => c.track === 'aligner' ? `${t('Tray')} ${c.tray || '?'} · ${t('Daily wear')}: ${c.wear ? t(c.wear) : '?'}`
   : c.track === 'healing' ? `${t(c.procedure || 'Procedure')} · ${t('Day')} ${c.day || '?'}` : '';
-export function visitNote(c, evalCode, findings) {
-  return [`Asynchronous teledentistry review`, `Patient: ${c.patient}`,
-    `Photos received: ${new Date(c.created).toLocaleString('en-US')} (${Object.keys(c.photos).length})`,
-    c.reviewedAt ? `Reviewed: ${new Date(c.reviewedAt).toLocaleString('en-US')}` : 'Not yet reviewed',
-    `Type: ${TRACKS[c.track ?? 'check']}${trackLine(c) ? ' (' + trackLine(c) + ')' : ''}`,
-    `Reported: pain ${c.pain}/10; teeth ${c.teeth.join(', ') || 'none picked'}; ${c.symptoms.join(', ') || 'no symptoms picked'}${c.note ? '; "' + c.note + '"' : ''}`,
-    `Dentist marks: ${c.marks.map((m, i) => `${i + 1}) ${findings[m.type][0]}${m.tooth ? ' #' + m.tooth : ''}${m.note ? ' - ' + m.note : ''}`).join('; ') || 'none'}`,
-    c.decision ? `Decision: ${c.decision}` : '', `Reply: ${c.reply || '-'}`,
-    `Codes to confirm: D9996 + ${evalCode}. Coverage varies by plan.`].filter(Boolean).join('\n');
+export function visitNote(c, evalCode, findings, t = s => s, locale = 'en-US') {
+  const at = d => new Date(d).toLocaleString(locale);
+  return [t('Asynchronous teledentistry review'), `${t('Patient')}: ${c.patient}`,
+    `${t('Photos received')}: ${at(c.created)} (${Object.keys(c.photos).length})`,
+    c.reviewedAt ? `${t('Reviewed')}: ${at(c.reviewedAt)}` : t('Not yet reviewed'),
+    `${t('Type')}: ${t(TRACKS[c.track ?? 'check'])}${trackLine(c, t) ? ' (' + trackLine(c, t) + ')' : ''}`,
+    `${t('Reported')}: ${t('Pain').toLowerCase()} ${c.pain}/10; ${t('Teeth').toLowerCase()} ${c.teeth.join(', ') || t('none picked')}; ${c.symptoms.map(t).join(', ') || t('No symptoms picked')}${c.note ? '; "' + c.note + '"' : ''}`,
+    `${t('Dentist marks')}: ${c.marks.map((m, i) => `${i + 1}) ${t(findings[m.type][0])}${m.tooth ? ' #' + m.tooth : ''}${m.note ? ' - ' + m.note : ''}`).join('; ') || t('none')}`,
+    c.decision ? `${t('Decision')}: ${t(c.decision)}` : '', `${t('Reply')}: ${c.reply || '-'}`,
+    `${t('Codes to confirm')}: D9996 + ${evalCode}. ${t('Coverage varies by plan.')}`].filter(Boolean).join('\n');
 }
