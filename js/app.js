@@ -4,6 +4,7 @@ import { prepare, loadImage, render, MODES } from './image.js';
 import { loadDemo } from './demo.js';
 import { t, getLang, setLang } from './i18n.js';
 import { startCamera, stopCamera } from './camera.js';
+import { TRACKS, PROCEDURES, WEAR, DECISIONS, trackLine, visitNote } from './tracks.js';
 import { calendar, recorder, inviteLink, readInvite } from './media.js';
 
 const app = document.querySelector('#app'), tabs = document.querySelector('#tabs');
@@ -23,11 +24,11 @@ const tr = s => role === 'dentist' ? s : t(s);
 const RECALL_DAYS = { 'Within 48 hours': 2, 'Within 2 weeks': 14, '3 months': 91, '6 months': 182 };
 const dueAt = c => c.recall ? (c.reviewedAt ?? c.created) + RECALL_DAYS[c.recall] * 864e5 : null;
 const when = d => new Date(d).toLocaleString(role === 'patient' && getLang() === 'es' ? 'es' : undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const newDraft = () => ({ id: crypto.randomUUID(), patient: '', teeth: [], pain: 0, symptoms: [], note: '', photos: {}, marks: [], reply: '', recall: '', status: 'new', messages: [], draw: [], plan: [], slots: [], booked: null, video: null, voice: null, lang: getLang(), kid, shot: 'front' });
+const newDraft = () => ({ id: crypto.randomUUID(), patient: '', teeth: [], pain: 0, symptoms: [], note: '', photos: {}, marks: [], reply: '', recall: '', status: 'new', messages: [], draw: [], plan: [], slots: [], booked: null, video: null, voice: null, lang: getLang(), kid, shot: 'front', track: 'check', tray: '', wear: '', procedure: '', day: '', decision: '' });
 
 const caseCard = (c, href) => `<a class="card row between" href="${href}">
   <div class="row"><img class="thumb" style="width:84px" src="${Object.values(c.photos)[0]?.src}" alt="">
-  <div><b>${esc(role === 'dentist' ? c.patient : date(c.created))}</b><div class="mute small">${role === 'dentist' ? date(c.created) + ' · ' : ''}${Object.keys(c.photos).length} photos${c.demo ? ' · sample' : ''}</div></div></div>
+  <div><b>${esc(role === 'dentist' ? c.patient : date(c.created))}</b><div class="mute small">${role === 'dentist' ? date(c.created) + ' · ' : ''}${Object.keys(c.photos).length} photos${c.track && c.track !== 'check' ? ' · ' + tr(TRACKS[c.track]) : ''}${c.demo ? ' · sample' : ''}</div></div></div>
   <div style="text-align:right">${role === 'dentist' && c.status !== 'reviewed' ? `<span class="badge ${urgency(c)[0]}">${urgency(c)[1]}</span>` : status(c)}</div></a>`;
 
 async function home() {
@@ -48,7 +49,7 @@ function kit() {
 
 function invited(code) {
   const v = readInvite(code); if (!v) return location.replace('#/');
-  setLang(v.lang); kid = v.kid; draft = newDraft(); if (v.tooth) draft.teeth = [v.tooth]; draft.invited = true;
+  setLang(v.lang); kid = v.kid; draft = newDraft(); if (v.tooth) draft.teeth = [v.tooth]; if (TRACKS[v.track]) draft.track = v.track; draft.invited = true;
   location.replace('#/new');
 }
 
@@ -57,12 +58,18 @@ function symptoms() {
   const row = (from, to) => Array.from({ length: 16 }, (_, i) => from + i * to).map(n => `<button data-tooth="${n}" class="${draft.teeth.includes(n) ? 'on' : ''}">${n}</button>`).join('');
   app.innerHTML = `<p class="mute small">${t('Step')} 1 / 3</p>${draft.invited ? `<div class="card small">${t('Your dentist asked for this check.')}</div>` : ''}<h1>${t("What's going on?")}</h1>
   <input id="name" placeholder="${t(draft.kid ? "Child's name" : 'Your name')}" maxlength="80" value="${esc(draft.patient)}">
+  <h2>${t('Type of check')}</h2><div class="row wrap">${Object.entries(TRACKS).map(([k, l]) => `<button class="chip ${draft.track === k ? 'on' : ''}" data-track="${k}">${t(l)}</button>`).join('')}</div>
+  ${draft.track === 'aligner' ? `<input id="tray" type="number" min="1" max="99" placeholder="${t('Tray number')}" value="${esc(draft.tray)}"><select id="wear"><option value="">${t('Daily wear')}…</option>${WEAR.map(x => `<option value="${x}" ${draft.wear === x ? 'selected' : ''}>${t(x)}</option>`).join('')}</select>` : ''}
+  ${draft.track === 'healing' ? `<select id="procedure"><option value="">${t('Procedure')}…</option>${PROCEDURES.map(x => `<option value="${x}" ${draft.procedure === x ? 'selected' : ''}>${t(x)}</option>`).join('')}</select><input id="day" type="number" min="0" max="60" placeholder="${t('Days since the procedure')}" value="${esc(draft.day)}">` : ''}
   <h2>${t('Which teeth?')} <span class="mute small">${t('optional')}</span></h2><p class="mute small">${t('Upper, right to left')}</p><div class="teeth">${row(1, 1)}</div><p class="mute small" style="margin-top:8px">${t('Lower, right to left')}</p><div class="teeth">${row(32, -1)}</div>
   <h2>${t('Pain')}: <span id="pv">${draft.pain}</span>/10</h2><input type="range" id="pain" min="0" max="10" value="${draft.pain}">
   <h2>${t('Symptoms')}</h2><div class="row wrap">${SYMPTOMS.map(x => `<button class="chip ${draft.symptoms.includes(x) ? 'on' : ''}" data-s="${x}">${t(x)}</button>`).join('')}</div>
   <textarea id="note" rows="3" maxlength="1000" placeholder="${t('Anything else?')}">${esc(draft.note)}</textarea>
   <button class="primary" id="next">${t('Next: take photos')}</button>`;
   on('#name', 'input', el => draft.patient = el.value);
+  on('[data-track]', 'click', el => { draft.track = el.dataset.track; const top = scrollY; symptoms(); scrollTo(0, top); });
+  on('#tray,#day', 'input', el => draft[el.id] = el.value);
+  on('#wear,#procedure', 'change', el => draft[el.id] = el.value);
   on('#note', 'input', el => draft.note = el.value);
   on('#pain', 'input', el => $('#pv').textContent = draft.pain = +el.value);
   const toggle = (list, v, el) => { const i = list.indexOf(v); i < 0 ? list.push(v) : list.splice(i, 1); el.classList.toggle('on'); };
@@ -180,6 +187,7 @@ async function result(id, cur) {
   ${c.status === 'reviewed' ? `<div class="card"><b>${t("Dentist's notes")}</b><p>${esc(c.reply)}</p>${c.recall ? `<p class="mute small">${t('Next visit')}: ${t(c.recall)}</p><button class="ghost noprint" id="remind">${t('Remind me')}</button>` : ''}</div>` : `<p class="sub">${t('Your dentist has not reviewed this yet.')}</p>`}
   ${c.status === 'reviewed' && (plan.length || slots.length) ? `<h2>${t('Your plan')}</h2>${plan.map(p => `<div class="card row between"><span>${esc(p.what)}</span><span class="mute small">${p.cost ? t('Estimate') + ': ' + esc(p.cost) : ''}</span></div>`).join('')}
     ${c.booked ? `<div class="card"><span class="badge done">${t('Booked')}</span> ${when(c.booked)}<br><button class="ghost" id="ics" style="margin-top:8px">${t('Add to calendar')}</button></div>` : slots.length ? `<p class="small" style="margin-top:10px">${t('Pick a time')}</p><div class="row wrap">${slots.map(x => `<button class="chip" data-slot="${esc(x)}">${when(x)}</button>`).join('')}</div>` : ''}` : ''}
+  ${trackLine(c) ? `<div class="card small">${esc(trackLine(c, t))}${c.decision ? `<p><span class="badge ${c.decision === DECISIONS.healing[2] ? 'urgent' : 'done'}">${t(c.decision)}</span></p>` : ''}<button class="ghost noprint" id="nextcheck" style="margin-top:8px">${t('Remind me of my next check-in')}</button></div>` : ''}
   <div id="viewer"></div>${strip(c, cur)}${markList(c)}${media(c)}
   ${c.booked ? '' : `<button class="primary noprint" id="appt">${t('Request an appointment')}</button>`}
   <div class="row noprint" style="margin-top:8px"><button class="ghost" id="pdf">${t('Save as PDF')}</button><button class="ghost" id="del">${t('Delete')}</button></div>
@@ -188,6 +196,7 @@ async function result(id, cur) {
   on('[data-photo]', 'click', el => result(id, el.dataset.photo));
   on('#pdf', 'click', () => print());
   on('#remind', 'click', () => calendar('Dental recheck', Math.max(due, Date.now() + 864e5)));
+  on('#nextcheck', 'click', () => calendar(t(TRACKS[c.track]), c.created + (c.track === 'aligner' ? 7 : 2) * 864e5));
   on('[data-slot]', 'click', async el => { c.booked = el.dataset.slot; await saveCase(c); result(id, cur); });
   on('#ics', 'click', () => calendar('Dentist appointment', c.booked));
   on('#appt', 'click', async () => { c.messages.push({ from: 'patient', text: t('I would like to book an appointment.'), at: Date.now() }); await saveCase(c); toast(t('Request added')); result(id, cur); });
@@ -204,13 +213,14 @@ const custom = () => { try { return JSON.parse(localStorage.getItem('tv-template
 function invite() {
   app.innerHTML = `<h1>Invite a patient</h1><p class="sub">The link holds no name or health details.</p>
   <select id="itooth"><option value="0">Any tooth</option>${Array.from({ length: 32 }, (_, i) => `<option value="${i + 1}">Tooth ${i + 1}</option>`).join('')}</select>
+  <select id="itrack">${Object.entries(TRACKS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
   <select id="ilang"><option value="en">English</option><option value="es">Español</option></select>
   <label class="card"><input type="checkbox" id="ikid">Child (parent takes the photos)</label>
   <div class="card small" id="link" style="word-break:break-all;color:var(--accent)"></div>
   <button class="primary" id="share">Share link</button><a class="ghost" id="sms" style="margin-top:8px">Text it</a> <a class="ghost" id="open">Preview</a>`;
   let url;
   const update = () => {
-    const v = { tooth: $('#itooth').value, lang: $('#ilang').value, kid: $('#ikid').checked }; url = inviteLink(v);
+    const v = { tooth: $('#itooth').value, lang: $('#ilang').value, kid: $('#ikid').checked, track: $('#itrack').value }; url = inviteLink(v);
     $('#link').textContent = url; $('#open').href = new URL(url).hash;
     $('#sms').href = 'sms:?&body=' + encodeURIComponent((v.lang === 'es' ? 'Tu dentista pide unas fotos: ' : 'Your dentist would like a photo check: ') + url);
   };
@@ -241,6 +251,7 @@ async function review(id) {
   c.draw ??= []; c.plan ??= []; c.slots ??= [];
   app.innerHTML = `<div class="row between"><h1>${esc(c.patient)}</h1><span class="badge ${urgency(c)[0]}">${urgency(c)[1]}</span></div>
   <div class="card small">Pain ${c.pain}/10 · Teeth ${c.teeth.join(', ') || '—'}<br>${esc(c.symptoms.join(', ') || 'No symptoms picked')}${c.note ? '<br>“' + esc(c.note) + '”' : ''}</div>
+  ${trackLine(c) ? `<div class="card small"><b>${TRACKS[c.track]}</b><br>${esc(trackLine(c))}<div class="row wrap" style="margin-top:8px">${DECISIONS[c.track].map(d => `<button class="chip ${c.decision === d ? 'on' : ''}" data-decide="${d}">${d}</button>`).join('')}</div></div>` : ''}
   <div class="row wrap" style="margin-top:10px">${MODES.map(([v, l]) => `<button class="chip ${ui.mode === v ? 'on' : ''}" data-mode="${v}">${l}</button>`).join('')}</div>
   <p class="mute small" style="margin-top:4px">View modes recolor the photo to help you look. They do not diagnose.</p>
   <div id="viewer"></div><div class="row" style="margin-top:6px"><button class="chip ${ui.pen ? 'on' : ''}" id="pen" aria-pressed="${ui.pen}">✎ Circle</button><button class="chip" id="undo">Undo circle</button></div>${strip(c, ui.shot)}${media(c)}
@@ -253,6 +264,7 @@ async function review(id) {
   <div class="row"><input id="what" placeholder="Treatment" maxlength="120"><input id="cost" placeholder="Estimate" maxlength="30" style="max-width:110px"><button class="ghost" id="addplan">Add</button></div>
   <div class="row wrap" style="margin-top:10px">${c.slots.map((x, i) => `<button class="chip" data-unslot="${i}">${when(x)} ✕</button>`).join('')}</div>
   <div class="row"><input type="datetime-local" id="slot" aria-label="Appointment time"><button class="ghost" id="addslot">Offer time</button></div>${c.booked ? `<p><span class="badge done">Booked</span> ${when(c.booked)}</p>` : ''}
+  <h2>Visit note for billing</h2><select id="evalcode" aria-label="Evaluation code"><option>D0170</option><option>D0140</option><option>D0171</option></select><button class="ghost" id="copynote" style="margin-top:8px">Copy visit note</button>
   <button class="primary" id="finish">Send review</button>${messages(c)}`;
   const v = await viewer($('#viewer'), c.photos[ui.shot], () => numbered(c, ui.shot), async (x, y) => {
     c.marks.push({ shot: ui.shot, x, y, type: ui.type, tooth: ui.tooth, note: $('#mnote').value.trim() });
@@ -274,6 +286,8 @@ async function review(id) {
   on('[data-unplan]', 'click', el => { c.plan.splice(+el.dataset.unplan, 1); redo(); });
   on('#addslot', 'click', () => { const x = $('#slot').value; if (!x || new Date(x) < new Date()) return toast('Pick a future time'); c.slots.push(x); redo(); });
   on('[data-unslot]', 'click', el => { c.slots.splice(+el.dataset.unslot, 1); redo(); });
+  on('[data-decide]', 'click', async el => { c.decision = el.dataset.decide; $$('[data-decide]').forEach(b => b.classList.toggle('on', b === el)); await saveCase(c); });
+  on('#copynote', 'click', async () => { await keep(); try { await navigator.clipboard.writeText(visitNote(c, $('#evalcode').value, FINDINGS)); toast('Visit note copied'); } catch { toast('Could not copy'); } });
   on('#tooth', 'change', el => ui.tooth = el.value);
   on('#mnote', 'input', el => ui.note = el.value);
   on('[data-photo]', 'click', async el => { ui.shot = el.dataset.photo; await keep(); review(id); });

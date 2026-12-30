@@ -1,5 +1,10 @@
 // Patient-side Spanish. English text is the key; anything missing falls back to English.
 const ES = {
+ 'Type of check':'Tipo de revisión','Photo check':'Revisión con fotos','Aligner check-in':'Control de alineadores','Healing check':'Control de recuperación',
+ 'Tray number':'Número de alineador','Daily wear':'Uso diario','Under 18 hours':'Menos de 18 horas','18 to 20 hours':'De 18 a 20 horas','20 to 22 hours':'De 20 a 22 horas','22 hours or more':'22 horas o más',
+ 'Procedure':'Procedimiento','Extraction':'Extracción','Implant':'Implante','Filling or crown':'Empaste o corona','Gum treatment':'Tratamiento de encías','Root canal':'Endodoncia','Days since the procedure':'Días desde el procedimiento',
+ 'Tray':'Alineador','Day':'Día','Move to the next tray':'Pasa al siguiente alineador','Stay on this tray':'Sigue con este alineador','Book a visit':'Pide una cita',
+ 'Healing as expected':'La recuperación va bien','Call the office':'Llama al consultorio','Come in today':'Ven hoy','Remind me of my next check-in':'Recordarme el próximo control',
  'Home':'Inicio','New check':'Nueva revisión','Progress':'Progreso','Brush':'Cepillado',
  'Show your dentist every detail.':'Muéstrale a tu dentista cada detalle.','Guided photos, sent in about two minutes.':'Fotos guiadas, enviadas en unos dos minutos.',
  'Start a photo check':'Comenzar revisión con fotos','Your checks':'Tus revisiones','Nothing yet.':'Todavía nada.','Load sample data':'Cargar ejemplo',

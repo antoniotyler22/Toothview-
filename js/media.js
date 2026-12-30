@@ -12,9 +12,9 @@ export async function recorder(done) {
   r.start(); const limit = setTimeout(() => r.state === 'recording' && r.stop(), 60000);
   return r;
 }
-// Invite links carry no name or health details: only tooth number, language and kid mode.
-export const inviteLink = ({ tooth, lang, kid }) => `${location.origin}${location.pathname}#/invite/${+tooth || 0}-${lang === 'es' ? 'es' : 'en'}-${kid ? 1 : 0}`;
+// Invite links carry no name or health details: only tooth number, language, kid mode and check type.
+export const inviteLink = ({ tooth, lang, kid, track }) => `${location.origin}${location.pathname}#/invite/${+tooth || 0}-${lang === 'es' ? 'es' : 'en'}-${kid ? 1 : 0}-${['aligner', 'healing'].includes(track) ? track : 'check'}`;
 export function readInvite(s) {
-  const m = /^(\d{1,2})-(en|es)-([01])$/.exec(s ?? '');
-  return m && +m[1] <= 32 ? { tooth: +m[1], lang: m[2], kid: m[3] === '1' } : null;
+  const m = /^(\d{1,2})-(en|es)-([01])(?:-(check|aligner|healing))?$/.exec(s ?? '');
+  return m && +m[1] <= 32 ? { tooth: +m[1], lang: m[2], kid: m[3] === '1', track: m[4] ?? 'check' } : null;
 }

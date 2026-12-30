@@ -6,7 +6,7 @@ Guided dental photos from a patient's phone, reviewed and marked up by their den
 Run: `python3 -m http.server 8000`, then open http://localhost:8000. Camera access needs HTTPS or localhost.
 
 ## Features
-Invite links, live guide with last-photo overlay and auto-capture, video and voice notes, markers and freehand circles, saved replies, treatment plan and time booking, calendar reminders, photo kit list, Spanish patient side, kid mode, office numbers.
+Invite links, live guide with last-photo overlay and auto-capture, video and voice notes, markers and freehand circles, saved replies, treatment plan and time booking, calendar reminders, aligner check-ins, healing checks, copyable visit note with teledentistry codes, photo kit list, Spanish patient side, kid mode, office numbers.
 
 Texts are opened in the sender's own messaging app; nothing is sent automatically. Spanish wording needs review by a fluent speaker.
 
