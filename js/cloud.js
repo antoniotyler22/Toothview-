@@ -3,6 +3,7 @@
 import { VISITS } from './visits.js';
 import { SHOTS } from './shots.js';
 import { TRACKS, DECISIONS } from './tracks.js';
+import { METHODS } from './pay.js';
 
 export const URL_ = 'https://ovkhakdkytlyqfwkuwnc.supabase.co';
 const KEY = 'sb_publishable_9qJ5rysGZnreeF7h-RfuXw_gggpfBNJ';
@@ -24,9 +25,21 @@ async function enter(u) {
   const { data } = await db.from('accounts').select('role, name').eq('id', u.id).maybeSingle();
   const role = data?.role ?? u.user_metadata?.role ?? 'patient';
   me = { id: u.id, email: u.email, name: data?.name ?? u.user_metadata?.name ?? '', role };
-  if (role === 'doctor') me.verified = !!(await db.from('doctors').select('verified').eq('id', u.id).maybeSingle()).data?.verified;
+  if ((await db.from('owners').select('user_id').eq('user_id', u.id).maybeSingle()).data) me.role = 'owner';
+  if (me.role === 'doctor') me.verified = !!(await db.from('doctors').select('verified').eq('id', u.id).maybeSingle()).data?.verified;
 }
 export async function signIn(email, password) { await enter(must(await db.auth.signInWithPassword({ email, password })).user); }
+export async function ownerCall(body) {
+  const r = must(await db.functions.invoke('owner', { body }));
+  if (r.error) throw new Error(r.error);
+  return r;
+}
+/** Returns '' when signed in, otherwise 'wrong', 'locked' or 'server'. */
+export async function ownerSignIn(username, password) {
+  const r = must(await db.functions.invoke('owner', { body: { action: 'login', username, password } }));
+  if (r.error) return r.error;
+  await enter(must(await db.auth.setSession(r)).session.user); return '';
+}
 /** Returns false when the address still has to be confirmed by email. */
 export async function signUp(email, password, name, role) {
   const data = must(await db.auth.signUp({ email, password, options: { data: { name, role }, emailRedirectTo: location.origin + location.pathname } }));
@@ -47,6 +60,8 @@ function cleanDoctor(row) {
   const d = row.data ?? {}, out = { id: row.id, verified: row.verified, services: (d.services ?? []).filter(x => TYPES.includes(x)) };
   for (const k of ['name', 'title', 'specialty', 'practice', 'phone', 'address', 'languages', 'hours', 'bio']) out[k] = str(d[k], 600);
   out.replyHours = num(d.replyHours, 1, 168, 24);
+  out.currency = oneOf(d.currency, ['USD', 'COP'], 'USD');
+  out.pay = Object.fromEntries(METHODS.filter(m => d.pay?.[m[0]]).map(m => [m[0], str(d.pay[m[0]], 300)]));
   if (d.schedule && zoneOk(d.schedule.zone)) out.schedule = d.schedule;
   return out;
 }

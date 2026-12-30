@@ -2,6 +2,7 @@
 import { VISITS, EMERGENCY } from './visits.js';
 import { openSlots, inZone, DEFAULT_SCHEDULE } from './slots.js';
 import * as cloud from './cloud.js';
+import { METHODS, PLACES, safeLink, payPage } from './pay.js';
 
 export function people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, setKV, getLang, setLang, calendar, startFor }) {
   const uid = () => crypto.randomUUID();
@@ -70,7 +71,7 @@ export function people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, 
   async function doctorList() {
     const all = await doctors(), chosen = all.find(d => d.id === myDoc())?.id ?? all[0]?.id;
     if (!all.length) { app.innerHTML = `<h1>${t('My dentist')}</h1>${noDentist()}`; return; }
-    app.innerHTML = `<h1>${t('My dentist')}</h1>${all.map(d => `<div class="card">${info(d)}<div class="row wrap" style="margin-top:8px"><button class="chip ${d.id === chosen ? 'on' : ''}" data-pick="${d.id}">${t(d.id === chosen ? 'My dentist' : 'Choose')}</button><a class="chip" href="#/thread/${d.id}">${t('Message')}</a><a class="chip" href="#/book/${d.id}">${t('Book a visit')}</a></div></div>`).join('')}`;
+    app.innerHTML = `<h1>${t('My dentist')}</h1>${all.map(d => `<div class="card">${info(d)}<div class="row wrap" style="margin-top:8px"><button class="chip ${d.id === chosen ? 'on' : ''}" data-pick="${d.id}">${t(d.id === chosen ? 'My dentist' : 'Choose')}</button><a class="chip" href="#/thread/${d.id}">${t('Message')}</a><a class="chip" href="#/book/${d.id}">${t('Book a visit')}</a><a class="chip" href="#/pay/${d.id}">${t('Ways to pay')}</a></div></div>`).join('')}`;
     on('[data-pick]', 'click', el => { setDoc(el.dataset.pick); doctorList(); });
   }
 
@@ -91,6 +92,8 @@ export function people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, 
     <label class="small mute" for="slen">${t('Length of each visit')}</label><select id="slen">${[15, 30, 45, 60, 90].map(n => `<option value="${n}" ${+s.minutes === n ? 'selected' : ''}>${n} min</option>`).join('')}</select>
     <label class="small mute" for="szone">${t('Office time zone')}</label><select id="szone">${zones.map(z => `<option ${z === s.zone ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></div>
     <h2>${t('Link my calendar')}</h2><div class="card small" id="cal">${t(real ? 'Loading…' : 'Sign in as a dentist to link your calendar.')}</div>
+    <h2>${t('Ways to get paid')}</h2><p class="mute small">${t('Fill in only what you accept. Patients pay you directly.')}</p><div class="card"><label class="small mute" for="currency">${t('Currency')}</label><select id="currency"><option value="USD">US dollars (USD)</option><option value="COP" ${d.currency === 'COP' ? 'selected' : ''}>Pesos colombianos (COP)</option></select></div>
+    ${Object.entries(PLACES).map(([k, place]) => `<details class="card"><summary><b>${t(place)}</b></summary>${METHODS.filter(m => m[2] === k).map(([key, label, , kind, hint]) => kind === 'yes' ? `<label class="small" style="display:block;margin-top:8px"><input type="checkbox" data-pay="${key}" ${d.pay?.[key] ? 'checked' : ''}> ${t(label)}</label>` : `<label class="small mute" for="pay-${key}">${t(label)}</label><input id="pay-${key}" data-pay="${key}" data-kind="${kind}" type="${kind === 'link' ? 'url' : 'text'}" maxlength="300" placeholder="${t(hint)}" value="${esc(d.pay?.[key])}">`).join('')}</details>`).join('')}
     <h2>${t('Services offered')}</h2>${Object.entries(VISITS).map(([g, items]) => `<p class="mute small" style="margin-top:10px">${t(g)}</p><div class="row wrap">${items.map(x => `<button class="chip ${d.services.includes(x) ? 'on' : ''}" data-svc="${esc(x)}">${t(x)}</button>`).join('')}</div>`).join('')}
     <button class="primary" id="save">${t('Save profile')}</button>`;
     const services = new Set(d.services), days = new Set(s.days);
@@ -101,8 +104,14 @@ export function people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, 
       const f = read(['sstart', 'send', 'lstart', 'lend', 'slen', 'szone']);
       if (!f.sstart || !f.send || f.send <= f.sstart) return toast(t('Closing time must be after opening time'));
       const schedule = { days: [...days].sort(), start: f.sstart, end: f.send, lunchStart: f.lstart, lunchEnd: f.lend, minutes: +f.slen, zone: f.szone };
+      const pay = {};
+      for (const el of $$('[data-pay]')) {
+        const val = el.type === 'checkbox' ? (el.checked ? 'yes' : '') : el.value.trim(); if (!val) continue;
+        if (el.dataset.kind === 'link' && !safeLink(val)) return toast(t('Payment links must start with https'));
+        pay[el.dataset.pay] = val;
+      }
       const { sample, ...keep } = d;
-      await put('doctors', { ...keep, name: v.dname, title: v.title, specialty: v.specialty, practice: v.practice, phone: v.dphone, address: v.address, languages: v.languages, bio: v.bio, services: [...services], schedule });
+      await put('doctors', { ...keep, name: v.dname, title: v.title, specialty: v.specialty, practice: v.practice, phone: v.dphone, address: v.address, languages: v.languages, bio: v.bio, services: [...services], schedule, pay, currency: $('#currency').value });
       setDoc(d.id); toast(t('Saved')); location.hash = '#/me/' + d.id;
     });
     if (real) await calendarCard(d);
@@ -222,6 +231,7 @@ export function people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, 
       ${role === 'dentist' && p?.allergies ? `<div class="small" style="color:var(--bad)">⚠ ${t('Allergies')}: ${esc(p.allergies)}</div>` : ''}
       <div class="row wrap" style="margin-top:8px">${role === 'dentist' && v.status === 'requested' ? `<button class="chip on" data-ok="${v.id}">${t('Confirm')}</button><button class="chip" data-no="${v.id}">${t('Ask for another time')}</button>` : ''}
       ${v.status === 'confirmed' ? `<button class="chip" data-cal="${v.id}">${t('Add to calendar')}</button>` : ''}
+      ${role === 'patient' && v.status === 'confirmed' ? `<a class="chip" href="#/pay/${v.did}">${t('Pay')}</a>` : ''}
       <a class="chip" href="${role === 'patient' ? '#/thread/' + v.did : `#/dthread/${v.pid}.${v.did}`}">${t('Message')}</a>${role === 'patient' ? `<button class="chip" data-drop="${v.id}">${t('Cancel visit')}</button>` : ''}</div></div>`; };
     app.innerHTML = `<h1>${t(role === 'patient' ? 'My visits' : 'Visit requests')}</h1>${role === 'patient' ? `<a class="primary" href="#/book">${t('Book a visit')}</a>` : ''}${all.map(card).join('') || `<div class="card mute">${t('Nothing coming up.')}</div>`}`;
     const set = async (id, status) => { const v = all.find(x => x.id === id); v.status = status; await put('visits', v); visits(role); };
@@ -231,5 +241,12 @@ export function people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, 
     on('[data-drop]', 'click', async el => { if (!confirm(t('Cancel this visit?'))) return; await setKV('visits', all.filter(x => x.id !== el.dataset.drop)); visits(role); });
   }
 
-  return { patients, current, doctors, docName, profile, doctorList, doctorProfile, inboxMessages, thread, book, visits, post, setMe, myDoc, unread, list };
+  async function pay(did) {
+    const ds = await doctors(), d = ds.find(x => x.id === did) ?? ds.find(x => x.id === myDoc()) ?? ds[0];
+    if (!d) return location.replace('#/doctors');
+    const p = await current();
+    payPage({ app, $, on, esc, t, toast, doctor: d, name: docName(d), patient: p, send: async text => { await post(p.id, d.id, 'patient', text); location.hash = '#/thread/' + d.id; } });
+  }
+
+  return { pay, patients, current, doctors, docName, profile, doctorList, doctorProfile, inboxMessages, thread, book, visits, post, setMe, myDoc, unread, list };
 }

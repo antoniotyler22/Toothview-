@@ -2,6 +2,8 @@ import { allCases, getCase, saveCase, deleteCase, getDraft, saveDraft, clearDraf
 import { people } from './people.js';
 import * as cloud from './cloud.js';
 import { account } from './account.js';
+import { owner } from './owner.js';
+import { amount, money as cash } from './pay.js';
 import { SURGERIES, VISITS } from './visits.js';
 import { speak, hush } from './coach.js';
 import { EXPLAIN, explanation } from './explain.js';
@@ -29,8 +31,6 @@ let role = 'patient', draft = null, timer = null, rec = null, kid = false, urls 
 const blobUrl = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
 const stamp = d => new Date(d).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const replyHours = () => { try { return +localStorage.getItem('tv-reply-hours') || 24; } catch { return 24; } };
-const money = s => { const n = parseFloat(String(s ?? '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) ? n : null; };
-const dollars = n => '$' + n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 let coach = false, saving = null, tries = 0;
 function persist() { clearTimeout(saving); saving = setTimeout(() => draft && saveDraft(draft).catch(() => {}), 300); }
 const RECALL_DAYS = { 'Within 48 hours': 2, 'Within 2 weeks': 14, '3 months': 91, '6 months': 182 };
@@ -220,7 +220,9 @@ async function result(id, cur) {
   const c = await getCase(id); if (!c) return location.replace('#/');
   cur ??= c.marks[0]?.shot ?? Object.keys(c.photos)[0];
   const plan = c.plan ?? [], slots = c.slots ?? [], due = dueAt(c);
-  const hours = (await P.doctors()).find(d => d.id === c.did)?.replyHours ?? replyHours();
+  const dentist = (await P.doctors()).find(d => d.id === c.did), hours = dentist?.replyHours ?? replyHours();
+  const currency = (dentist ?? (await P.doctors()).find(d => d.id === P.myDoc()))?.currency ?? 'USD';
+  const money = s => amount(s, currency), dollars = n => cash(n, currency);
   const done = c.status === 'reviewed', ex = explanation(c.explain, getLang());
   const step = (ok, title, sub) => `<div class="step ${ok ? 'y' : ''}"><b>${ok ? '✓' : '○'} ${title}</b><div class="mute small">${sub}</div></div>`;
   const tracker = `<div class="card">${step(true, t('Sent'), stamp(c.created))}${step(!!c.seenAt || done, t('Seen by your dentist'), c.seenAt ? stamp(c.seenAt) : done ? '' : t('Not yet'))}${step(done, t('Answered'), done ? (c.reviewedAt ? stamp(c.reviewedAt) : '') : t('Expected by') + ' ' + stamp(c.created + hours * 36e5))}${done ? '' : `<p class="mute small">${t("Severe swelling, fever, trouble breathing or swallowing: call 911 or go to an emergency room.")}</p>`}</div>`;
@@ -230,7 +232,7 @@ async function result(id, cur) {
   ${c.status === 'reviewed' ? `<div class="card"><b>${t("Dentist's notes")}</b><p>${esc(c.demo ? t(c.reply) : c.reply)}</p>${c.recall ? `<p class="mute small">${t('Next visit')}: ${t(c.recall)}</p><button class="ghost noprint" id="remind">${t('Remind me')}</button>` : ''}</div>` : ''}
   ${c.status === 'reviewed' && (plan.length || slots.length) ? `<h2>${t('Your plan')}</h2>${plan.map(p => { const price = money(p.cost), ins = money(p.ins); return `<div class="card"><div class="row between"><b>${esc(p.what)}</b><span>${price !== null ? dollars(price) : esc(p.cost)}</span></div>${ins !== null ? `<div class="row between mute small"><span>${t('Insurance estimate')}</span><span>− ${dollars(ins)}</span></div>` : ''}${price !== null ? `<div class="row between"><span>${t('You pay about')}</span><b class="stat">${dollars(Math.max(0, price - (ins ?? 0)))}</b></div>` : ''}</div>`; }).join('')}
     ${plan.length > 1 && total !== null ? `<div class="card row between"><b>${t('Total you pay about')}</b><b class="stat">${dollars(total)}</b></div>` : ''}
-    ${plan.length ? `<p class="mute small" style="margin-top:6px">${t('Estimates only. The office confirms the final price.')}</p><button class="ghost noprint" id="ask">${t('Ask about the price')}</button>` : ''}
+    ${plan.length ? `<p class="mute small" style="margin-top:6px">${t('Estimates only. The office confirms the final price.')}</p><div class="row wrap noprint"><a class="ghost" href="#/pay/${await doctorFor(c)}">${t('Ways to pay')}</a><button class="ghost" id="ask">${t('Ask about the price')}</button></div>` : ''}
     ${c.booked ? `<div class="card"><span class="badge done">${t('Booked')}</span> ${when(c.booked)}<br><button class="ghost" id="ics" style="margin-top:8px">${t('Add to calendar')}</button></div>` : slots.length ? `<p class="small" style="margin-top:10px">${t('Pick a time')}</p><div class="row wrap">${slots.map(x => `<button class="chip" data-slot="${esc(x)}">${when(x)}</button>`).join('')}</div>` : ''}` : ''}
   ${trackLine(c) ? `<div class="card small">${esc(trackLine(c, t))}${c.decision ? `<p><span class="badge ${c.decision === DECISIONS.healing[2] ? 'urgent' : 'done'}">${t(c.decision)}</span></p>` : ''}<button class="ghost noprint" id="nextcheck" style="margin-top:8px">${t('Remind me of my next check-in')}</button></div>` : ''}
   <div id="viewer"></div>${strip(c, cur)}${markList(c)}${media(c)}
@@ -408,12 +410,13 @@ function brush() {
   });
 }
 
-const DENTIST = ['inbox', 'case', 'invitenew', 'office', 'me', 'dvisits', 'dmessages', 'dthread'], PATIENT = ['', 'family', 'kit', 'result', 'new', 'capture', 'send', 'visits', 'book', 'messages', 'thread', 'profile', 'doctors', 'progress', 'brush'];
+const DENTIST = ['inbox', 'case', 'invitenew', 'office', 'me', 'dvisits', 'dmessages', 'dthread'], PATIENT = ['', 'family', 'kit', 'result', 'new', 'capture', 'send', 'visits', 'book', 'messages', 'thread', 'profile', 'doctors', 'progress', 'brush', 'pay'];
 async function route() {
   stopCamera(); hush(); coach = false; clearInterval(timer); if (rec?.state === 'recording') rec.stop(); urls.forEach(URL.revokeObjectURL); urls = [];
   const [, page = '', id] = location.hash.split('/');
   P ??= people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, setKV, getLang, setLang, calendar });
   const u = cloud.user();
+  if (u?.role === 'owner' && !['owner', 'account'].includes(page)) return location.replace('#/owner');
   if (u?.role === 'doctor' && PATIENT.includes(page)) return location.replace('#/inbox');
   if (u?.role === 'patient' && DENTIST.includes(page)) return location.replace('#/');
   role = u ? (u.role === 'doctor' ? 'dentist' : 'patient') : DENTIST.includes(page) ? 'dentist' : 'patient';
@@ -423,19 +426,20 @@ async function route() {
   const es = document.querySelector('#lang'); es.textContent = getLang() === 'es' ? 'EN' : 'ES';
   document.querySelectorAll('[data-role]').forEach(b => { b.classList.toggle('on', b.dataset.role === role); b.textContent = t(b.dataset.role === 'dentist' ? 'Dentist' : 'Patient'); });
   const items = role === 'patient'
-    ? [['#/', '⌂', t('Home'), ['', 'family', 'kit', 'result']], ['#/new', '◉', t('Check'), ['new', 'capture', 'send']], ['#/visits', '▦', t('Visits'), ['visits', 'book']], ['#/messages', '✉', t('Messages'), ['messages', 'thread']], ['#/profile', '☺', t('Profile'), ['profile', 'doctors', 'progress', 'brush']]]
+    ? [['#/', '⌂', t('Home'), ['', 'family', 'kit', 'result']], ['#/new', '◉', t('Check'), ['new', 'capture', 'send']], ['#/visits', '▦', t('Visits'), ['visits', 'book']], ['#/messages', '✉', t('Messages'), ['messages', 'thread']], ['#/profile', '☺', t('Profile'), ['profile', 'doctors', 'progress', 'brush', 'pay']]]
     : [['#/inbox', '▤', t('Inbox'), ['inbox', 'case']], ['#/dvisits', '◷', t('Visits'), ['dvisits']], ['#/dmessages', '✉', t('Messages'), ['dmessages', 'dthread']], ['#/office', '▦', t('Office'), ['office', 'invitenew']], ['#/me', '☺', t('Profile'), ['me']]];
+  tabs.hidden = page === 'owner' || u?.role === 'owner';
   tabs.innerHTML = items.map(([h, i, l, k]) => `<a href="${h}" class="${k.includes(page) ? 'on' : ''}"><span>${i}</span>${l}</a>`).join('');
   if (!quiet) scrollTo(0, 0);
   if (page === 'send' && u) sendTo = await P.doctors();
-  const pages = { account: () => account({ app, $, on, esc, t, toast, done: signedChange }), '': home, family: household, profile: () => P.profile(id), doctors: () => P.doctorList(), me: () => P.doctorProfile(id), book: () => P.book(id), visits: () => P.visits('patient'), dvisits: () => P.visits('dentist'), messages: () => P.inboxMessages('patient'), dmessages: () => P.inboxMessages('dentist'), thread: () => P.thread('patient', id), dthread: () => P.thread('dentist', id), new: symptoms, capture, send, result: () => result(id), inbox, case: () => review(id), progress: () => compare(), brush, kit, invite: () => invited(id), invitenew: invite, office };
+  const pages = { owner: () => owner({ app, $, on, esc, t, toast, done: signedChange }), pay: () => P.pay(id), account: () => account({ app, $, on, esc, t, toast, done: signedChange }), '': home, family: household, profile: () => P.profile(id), doctors: () => P.doctorList(), me: () => P.doctorProfile(id), book: () => P.book(id), visits: () => P.visits('patient'), dvisits: () => P.visits('dentist'), messages: () => P.inboxMessages('patient'), dmessages: () => P.inboxMessages('dentist'), thread: () => P.thread('patient', id), dthread: () => P.thread('dentist', id), new: symptoms, capture, send, result: () => result(id), inbox, case: () => review(id), progress: () => compare(), brush, kit, invite: () => invited(id), invitenew: invite, office };
   try { await (pages[page] ?? home)(); }
   catch (e) { console.warn(e); if (!cloud.on()) throw e; app.innerHTML = `<div class="card">${t('Could not reach the server. Check your connection and try again.')}<br><a class="ghost" href="#/account">${t('Account')}</a></div>`; }
 }
 async function signedChange(how) {
   if (how === 'out') { draft = null; clearTimeout(saving); await clearDraft(); try { localStorage.removeItem('tv-me'); localStorage.removeItem('tv-doc'); } catch {} }
-  const home = cloud.user()?.role === 'doctor' ? '#/inbox' : '#/';
-  if (how === 'in') location.hash = home; else route();
+  const home = { doctor: '#/inbox', owner: '#/owner' }[cloud.user()?.role] ?? '#/';
+  if (how === 'in' && location.hash !== home) location.hash = home; else route();
 }
 let quiet = false;
 // Signed in, new messages and answers show up without reloading. Never redraws over something being typed.
@@ -455,6 +459,6 @@ document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => location
 addEventListener('hashchange', route);
 await cloud.init().catch(e => console.warn(e));
 draft = await getDraft().catch(() => null) ?? null;
-if (cloud.user()?.role === 'doctor' && !location.hash) location.replace('#/inbox');
+if (!location.hash && cloud.user()) location.replace({ doctor: '#/inbox', owner: '#/owner' }[cloud.user().role] ?? '#/');
 route();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

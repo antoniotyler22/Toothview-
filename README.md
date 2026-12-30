@@ -25,7 +25,8 @@ Signed out, everything stays on the phone (demo mode). Signed in, checks, photos
 
 ### Before anyone uses it
 1. In Supabase, Authentication: set the Site URL to where the app is hosted. Add custom SMTP (the built-in sender is very limited) or, for testing only, turn off "Confirm email".
-2. Approve each dentist: set `doctors.verified` to true in the table editor, after checking they are who they say.
+2. Owner: add the person under Authentication > Users with their own password, then run the insert at the bottom of `supabase/owner.sql`. Deploy `functions/owner` with JWT verification off (it checks the owner itself).
+3. Approve each dentist on the owner page (`#/owner`), or set `doctors.verified` to true in the table editor, after checking they are who they say.
 
 ### Before any real patient information
 Not HIPAA ready yet. Needs Supabase Team plan, the HIPAA add-on, a signed BAA, MFA, point-in-time recovery, SSL enforcement, network restrictions, a privacy policy, account deletion, and a review by someone qualified.

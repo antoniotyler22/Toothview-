@@ -5,7 +5,7 @@ export function account({ app, $, on, esc, t, toast, done }) {
   const u = cloud.user();
   if (!cloud.available()) { app.innerHTML = `<h1>${t('Account')}</h1><div class="card">${t('Could not reach the server. Check your connection and try again.')}</div>`; return; }
   if (u) {
-    app.innerHTML = `<h1>${t('Account')}</h1><div class="card"><b>${esc(u.name || u.email)}</b><div class="mute small">${esc(u.email)} · ${t(u.role === 'doctor' ? 'Dentist' : 'Patient')}</div></div>
+    app.innerHTML = `<h1>${t('Account')}</h1><div class="card"><b>${esc(u.name || u.email)}</b><div class="mute small">${esc(u.email)} · ${t({ doctor: 'Dentist', owner: 'Owner' }[u.role] ?? 'Patient')}</div></div>
     ${u.role === 'doctor' && !u.verified ? `<div class="card small">${t('Your dentist account is waiting for approval. Patients cannot see you yet.')}</div>` : ''}
     <button class="ghost" id="out">${t('Sign out')}</button>`;
     on('#out', 'click', async () => { await cloud.signOut(); await done('out'); });
@@ -20,7 +20,8 @@ export function account({ app, $, on, esc, t, toast, done }) {
     <button class="primary" id="go">${t(making ? 'Create account' : 'Sign in')}</button>
     <button class="ghost" id="swap" style="margin-top:8px">${t(making ? 'I already have an account' : 'Create account')}</button>
     <p class="card small" id="msg" hidden></p>
-    <p class="mute small" style="margin-top:10px">${t('Testing only. Do not enter real health information yet.')}</p>`;
+    <p class="mute small" style="margin-top:10px">${t('Testing only. Do not enter real health information yet.')}</p>
+    <p class="small" style="margin-top:14px"><a class="mute" href="#/owner">${t('Owner sign in')}</a></p>`;
     on('[data-r]', 'click', el => { role = el.dataset.r; app.querySelectorAll('[data-r]').forEach(b => b.classList.toggle('on', b === el)); });
     on('#swap', 'click', () => { making = !making; draw(); });
     on('#go', 'click', async b => {
