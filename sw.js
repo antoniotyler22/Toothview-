@@ -1,0 +1,4 @@
+const V = 'toothview-v2', FILES = ['./', 'index.html', 'styles.css', 'icon.svg', 'manifest.webmanifest', 'js/app.js', 'js/db.js', 'js/shots.js', 'js/image.js', 'js/demo.js', 'js/i18n.js', 'js/align.js', 'js/camera.js', 'js/media.js'];
+self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES))));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('toothview-') && n !== V).map(n => caches.delete(n))))));
+self.addEventListener('fetch', e => { if (e.request.method === 'GET') e.respondWith(fetch(e.request).catch(() => caches.match(e.request))); });
