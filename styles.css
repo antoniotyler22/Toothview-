@@ -60,3 +60,10 @@ option{color:#1e1b4b;background:#fff}
 .step{padding:5px 0;opacity:.7}.step.y{opacity:1}
 .chat{display:flex;flex-direction:column;gap:8px;margin:12px 0}.bubble{max-width:82%;padding:10px 14px;border-radius:18px 18px 18px 4px;background:var(--card);border:1px solid var(--line);overflow-wrap:anywhere}.bubble.mine{align-self:flex-end;background:#fff;color:var(--accent-ink);border-radius:18px 18px 4px 18px}.bubble span{display:block;font-size:11px;opacity:.65;margin-top:3px}
 input[readonly]{opacity:.7}select optgroup{color:#1e1b4b;background:#fff}
+
+.days{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}.days .chip{flex:0 0 auto}
+.times{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+#cal ul{padding-left:18px}
+[hidden]{display:none!important}
+header .chip{white-space:nowrap;flex:0 0 auto}
+@media (max-width:460px){body:has(.roles:not([hidden])) header .brand{font-size:0;gap:0}header{gap:6px}}

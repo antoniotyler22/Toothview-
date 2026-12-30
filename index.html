@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' data: https://ovkhakdkytlyqfwkuwnc.supabase.co">
 <meta name="theme-color" content="#312e81">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>ToothView</title>
@@ -15,6 +15,7 @@
 <header>
   <a class="brand" href="#/"><img src="icon.svg" alt="">ToothView</a>
   <button id="lang" class="chip" aria-label="Language / Idioma">ES</button>
+  <a id="acct" class="chip" href="#/account">Sign in</a>
   <div class="roles" role="group" aria-label="View as">
     <button data-role="patient">Patient</button><button data-role="dentist">Dentist</button>
   </div>
@@ -22,6 +23,7 @@
 <main id="app"></main>
 <nav id="tabs"></nav>
 <div id="toast" role="status"></div>
+<script src="vendor/supabase.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

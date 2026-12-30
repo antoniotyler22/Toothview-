@@ -14,3 +14,18 @@ Texts are opened in the sender's own messaging app; nothing is sent automaticall
 - HIPAA-eligible backend with a signed business associate agreement, logins, encryption, audit log.
 - Consent form and privacy policy reviewed by a lawyer.
 - No automated findings without FDA review: the FDA treats software that analyzes patients' intraoral photos to aid diagnosis as a regulated device (dental image analyzer, 21 CFR 872.1770).
+
+## Server (Supabase)
+
+Signed out, everything stays on the phone (demo mode). Signed in, checks, photos, messages, visits and profiles go to the Supabase project `toothview`.
+
+- `supabase/schema.sql` and `supabase/calendar.sql`: tables, row level security, private photo bucket.
+- `supabase/functions/schedule`: open appointment times, minus the dentist's linked calendar.
+- `supabase/functions/calendar-feed`: private subscribe link showing ToothView visits (initials only). Deploy with JWT verification off.
+
+### Before anyone uses it
+1. In Supabase, Authentication: set the Site URL to where the app is hosted. Add custom SMTP (the built-in sender is very limited) or, for testing only, turn off "Confirm email".
+2. Approve each dentist: set `doctors.verified` to true in the table editor, after checking they are who they say.
+
+### Before any real patient information
+Not HIPAA ready yet. Needs Supabase Team plan, the HIPAA add-on, a signed BAA, MFA, point-in-time recovery, SSL enforcement, network restrictions, a privacy policy, account deletion, and a review by someone qualified.
