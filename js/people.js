@@ -87,6 +87,7 @@ export function people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, 
     const time = (i, label, v) => `<label class="small mute" for="${i}">${t(label)}</label><input id="${i}" type="time" value="${esc(v)}">`;
     app.innerHTML = `<h1>${t('Doctor profile')}</h1>${real ? (d.verified ? '' : `<div class="card small">${t('Your dentist account is waiting for approval. Patients cannot see you yet.')}</div>`) : `<div class="row wrap">${all.map(x => `<a class="chip ${x.id === d.id ? 'on' : ''}" href="#/me/${x.id}">${esc(x.name)}</a>`).join('')}<a class="chip" href="#/me/new">＋ ${t('Add a doctor')}</a></div>`}
     <div class="card">${field('dname', 'Full name', val('name'))}${field('title', 'Credentials (DDS, DMD)', val('title'))}${field('specialty', 'Specialty', val('specialty'))}${field('practice', 'Office name', val('practice'))}${field('dphone', 'Phone', val('phone'), 'tel')}${field('address', 'Address', val('address'))}${field('languages', 'Languages', val('languages'))}${area('bio', 'About you', val('bio'))}</div>
+    <h2>${t('Care instructions and consent')}</h2><div class="card"><label class="small mute" for="aftercare">${t('Care instructions patients see while healing')}</label><textarea id="aftercare" rows="4" maxlength="1500">${esc(d.aftercare)}</textarea><label class="small mute" for="consent">${t('Consent form text')}</label><textarea id="consent" rows="4" maxlength="2000" placeholder="${t('I agree to the exam and the treatment my dentist explained. I can ask questions or stop at any time.')}">${esc(d.consent)}</textarea></div>
     <h2>${t('My schedule')}</h2><div class="card"><p class="small mute">${t('Patients pick from these open times.')}</p><div class="row wrap">${[1, 2, 3, 4, 5, 6, 0].map(n => `<button class="chip ${s.days.includes(n) ? 'on' : ''}" data-day="${n}">${dayName(n)}</button>`).join('')}</div>
     ${time('sstart', 'Opens', s.start)}${time('send', 'Closes', s.end)}${time('lstart', 'Lunch starts', s.lunchStart)}${time('lend', 'Lunch ends', s.lunchEnd)}
     <label class="small mute" for="slen">${t('Length of each visit')}</label><select id="slen">${[15, 30, 45, 60, 90].map(n => `<option value="${n}" ${+s.minutes === n ? 'selected' : ''}>${n} min</option>`).join('')}</select>
@@ -111,7 +112,7 @@ export function people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, 
         pay[el.dataset.pay] = val;
       }
       const { sample, ...keep } = d;
-      await put('doctors', { ...keep, name: v.dname, title: v.title, specialty: v.specialty, practice: v.practice, phone: v.dphone, address: v.address, languages: v.languages, bio: v.bio, services: [...services], schedule, pay, currency: $('#currency').value });
+      await put('doctors', { ...keep, name: v.dname, title: v.title, specialty: v.specialty, practice: v.practice, phone: v.dphone, address: v.address, languages: v.languages, bio: v.bio, services: [...services], schedule, pay, currency: $('#currency').value, aftercare: $('#aftercare').value.trim(), consent: $('#consent').value.trim() });
       setDoc(d.id); toast(t('Saved')); location.hash = '#/me/' + d.id;
     });
     if (real) await calendarCard(d);
@@ -230,6 +231,7 @@ export function people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, 
       <div class="small">${stamp(v.when)}</div><div class="mute small">${esc(role === 'patient' ? `${p?.name ?? ''} · ${docName(d)}` : p?.name ?? '')}${v.note ? ' · ' + esc(v.note) : ''}</div>
       ${role === 'dentist' && p?.allergies ? `<div class="small" style="color:var(--bad)">⚠ ${t('Allergies')}: ${esc(p.allergies)}</div>` : ''}
       <div class="row wrap" style="margin-top:8px">${role === 'dentist' && v.status === 'requested' ? `<button class="chip on" data-ok="${v.id}">${t('Confirm')}</button><button class="chip" data-no="${v.id}">${t('Ask for another time')}</button>` : ''}
+      ${role === 'patient' && v.status !== 'declined' && v.when.slice(0, 10) >= inZone(new Date(), d?.schedule?.zone ?? zone()).slice(0, 10) ? `<a class="chip on" href="#/prep/${v.id}">${t('Get ready')}</a>` : ''}
       ${v.status === 'confirmed' ? `<button class="chip" data-cal="${v.id}">${t('Add to calendar')}</button>` : ''}
       ${role === 'patient' && v.status === 'confirmed' ? `<a class="chip" href="#/pay/${v.did}">${t('Pay')}</a>` : ''}
       <a class="chip" href="${role === 'patient' ? '#/thread/' + v.did : `#/dthread/${v.pid}.${v.did}`}">${t('Message')}</a>${role === 'patient' ? `<button class="chip" data-drop="${v.id}">${t('Cancel visit')}</button>` : ''}</div></div>`; };

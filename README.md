@@ -30,3 +30,7 @@ Signed out, everything stays on the phone (demo mode). Signed in, checks, photos
 
 ### Before any real patient information
 Not HIPAA ready yet. Needs Supabase Team plan, the HIPAA add-on, a signed BAA, MFA, point-in-time recovery, SSL enforcement, network restrictions, a privacy policy, account deletion, and a review by someone qualified.
+
+## Care features
+
+Healing check-ins, earlier openings, treatment plan approval and visit day (`js/care.js`, tables in `supabase/care.sql`). Offers and reminders show inside the app; there are no phone push alerts. The typed-name consent is a record of agreement, not a certified e-signature: have the office confirm it meets local rules. Each dentist writes their own care instructions and consent text on their profile.

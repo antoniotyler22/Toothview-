@@ -46,7 +46,7 @@ export async function signUp(email, password, name, role) {
   if (!data.session) return false;
   await enter(data.user); return true;
 }
-export async function signOut() { await db.auth.signOut(); me = null; snap = {}; media.clear(); known.clear(); }
+export async function signOut() { await db.auth.signOut(); me = null; snap = {}; media.clear(); known.clear(); photos.clear(); }
 
 // ---- What another person typed is checked before it reaches the page. ----
 const num = (v, lo, hi, d = 0) => Number.isFinite(+v) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, +v)) : d;
@@ -62,6 +62,8 @@ function cleanDoctor(row) {
   out.replyHours = num(d.replyHours, 1, 168, 24);
   out.currency = oneOf(d.currency, ['USD', 'COP'], 'USD');
   out.pay = Object.fromEntries(METHODS.filter(m => d.pay?.[m[0]]).map(m => [m[0], str(d.pay[m[0]], 300)]));
+  out.aftercare = str(d.aftercare, 1500); out.consent = str(d.consent, 2000);
+  out.wait = num(d.wait, 0, 240); out.wait_day = /^\d{4}-\d\d-\d\d$/.test(d.wait_day) ? d.wait_day : '';
   if (d.schedule && zoneOk(d.schedule.zone)) out.schedule = d.schedule;
   return out;
 }
@@ -165,6 +167,38 @@ const LOAD = {
     return must(await db.from('visits').select('*')).map(v => ({ id: v.id, pid: v.patient_id, did: v.doctor_id, type: oneOf(v.type, TYPES, 'Consultation or second opinion'), when: time(v.starts_at) ?? '', note: v.note, status: v.status, made: Date.parse(v.created_at) }));
   },
 };
+// ---- Healing, openings, plans and visit day. ----
+const ms = v => v ? Date.parse(v) : 0, iso = v => v ? new Date(v).toISOString() : null;
+const ids = r => ({ pid: r.patient_id, did: r.doctor_id });
+const pick = async (table, order = 'created_at') => must(await db.from(table).select('*').order(order, { ascending: false }).limit(500));
+const photos = new Map();
+const CHECKIN = 'id, patient_id, doctor_id, procedure, day, pain, swelling, bleeding, fever, note, handled, has_photo, created_at';
+const PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+Object.assign(LOAD, {
+  async checkins() {
+    const rows = must(await db.from('checkins').select(CHECKIN).order('created_at', { ascending: false }).limit(200));
+    const want = rows.filter(r => r.has_photo && !photos.has(r.id)).slice(0, 40).map(r => r.id);
+    if (want.length) for (const x of must(await db.from('checkins').select('id, photo').in('id', want))) photos.set(x.id, x.photo);
+    return rows.map(r => ({ id: r.id, ...ids(r), procedure: str(r.procedure, 120), day: num(r.day, 0, 90), pain: num(r.pain, 1, 5, 1), swelling: !!r.swelling, bleeding: !!r.bleeding, fever: !!r.fever, note: str(r.note, 500), photo: PHOTO.test(photos.get(r.id) ?? '') ? photos.get(r.id) : null, handled: !!r.handled, at: ms(r.created_at) }));
+  },
+  async waitlist() { return (await pick('waitlist')).map(r => ({ id: r.patient_id + '.' + r.doctor_id, ...ids(r), days: (r.days ?? []).map(n => num(n, 0, 6)), parts: (r.parts ?? []).filter(x => x === 'am' || x === 'pm') })); },
+  async offers() { return (await pick('offers')).map(r => ({ id: r.id, ...ids(r), when: time(r.starts_at) ?? '', type: oneOf(r.type, TYPES, 'Consultation or second opinion'), status: oneOf(r.status, ['open', 'taken', 'gone'], 'gone') })); },
+  async plans() { return (await pick('plans')).map(r => ({ id: r.id, ...ids(r), items: (Array.isArray(r.items) ? r.items : []).slice(0, 30).map(i => ({ what: str(i?.what, 120), explain: str(i?.explain, 300), cost: str(i?.cost, 30), ins: str(i?.ins, 30) })), if_wait: str(r.if_wait, 500), currency: oneOf(r.currency, ['USD', 'COP'], 'USD'), status: oneOf(r.status, ['sent', 'approved', 'question'], 'sent'), question: str(r.question, 500), opened: ms(r.opened_at), at: ms(r.created_at) })); },
+  async prep() { return (await pick('prep', 'visit_id')).map(r => ({ id: r.visit_id, consent_name: str(r.consent_name, 120), consent_text: str(r.consent_text, 2000), consented: ms(r.consent_at), nervous: oneOf(r.nervous, ['little', 'very']), wants: (r.wants ?? []).map(x => str(x, 60)).slice(0, 4), arrived: ms(r.arrived_at), late_min: num(r.late_min, 0, 120) })); },
+});
+/** Writes one changed item of the lists above. */
+async function saveCare(k, item, prev) {
+  const who = { patient_id: item.pid, doctor_id: item.did };
+  if (k === 'checkins') {
+    const { id, pid, did, at, handled, ...data } = item;
+    must(await (prev ? db.from(k).update({ handled }).eq('id', id) : db.from(k).insert({ id, ...who, ...data })));
+  } else if (k === 'waitlist') must(await db.from(k).upsert({ ...who, days: item.days, parts: item.parts }, { onConflict: 'patient_id,doctor_id' }));
+  else if (k === 'offers') { if (!prev) must(await db.from(k).insert({ id: item.id, ...who, starts_at: item.when, type: item.type })); }
+  else if (k === 'plans') must(await (prev ? db.from(k).update({ status: item.status, question: item.question, opened_at: iso(item.opened) }).eq('id', item.id) : db.from(k).insert({ id: item.id, ...who, items: item.items, if_wait: item.if_wait, currency: item.currency })));
+  else if (k === 'prep') must(await db.from(k).upsert({ visit_id: item.id, consent_name: item.consent_name, consent_text: item.consent_text, consent_at: iso(item.consented), nervous: item.nervous, wants: item.wants, arrived_at: iso(item.arrived), late_min: item.late_min }, { onConflict: 'visit_id' }));
+}
+const CARE = ['checkins', 'waitlist', 'offers', 'plans', 'prep'];
+
 export async function getKV(k) {
   const items = await LOAD[k]();
   snap[k] = new Map(items.map(x => [x.id, JSON.stringify(x)]));
@@ -176,6 +210,7 @@ export async function setKV(k, items) {
     const old = before.get(item.id);
     if (old === JSON.stringify(item)) continue;
     const prev = old ? JSON.parse(old) : null;
+    if (CARE.includes(k)) { await saveCare(k, item, prev); continue; }
     if (k === 'doctors' && item.id === me.id) { const { id, verified, ...data } = item; must(await db.from('doctors').update({ data }).eq('id', id)); }
     else if (k === 'profiles' && me.role === 'patient') {
       const { id, name, ...data } = item;
@@ -190,6 +225,8 @@ export async function setKV(k, items) {
       else if (prev.status !== item.status) must(await db.from('visits').update({ status: item.status }).eq('id', item.id));
     }
   }
+  if (k === 'waitlist') for (const id of before.keys()) if (!items.some(x => x.id === id)) { const [p, d] = id.split('.'); must(await db.from('waitlist').delete().eq('patient_id', p).eq('doctor_id', d)); }
+  if (k === 'plans') for (const id of before.keys()) if (!items.some(x => x.id === id)) must(await db.from('plans').delete().eq('id', id));
   if (k === 'visits') for (const id of before.keys()) if (!items.some(x => x.id === id)) must(await db.from('visits').delete().eq('id', id));
   snap[k] = new Map(items.map(x => [x.id, JSON.stringify(x)]));
 }

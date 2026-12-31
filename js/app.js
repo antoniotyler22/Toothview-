@@ -3,6 +3,7 @@ import { people } from './people.js';
 import * as cloud from './cloud.js';
 import { account } from './account.js';
 import { owner } from './owner.js';
+import { care } from './care.js';
 import { amount, money as cash } from './pay.js';
 import { SURGERIES, VISITS } from './visits.js';
 import { speak, hush } from './coach.js';
@@ -50,11 +51,13 @@ async function home() {
   app.innerHTML = `${resume}<div class="card lead"><h1>${t('Show your dentist every detail.')}</h1><p class="sub">${t('Guided photos, sent in about two minutes.')}</p>
   <a class="primary" href="#/new">${t('Start a photo check')}</a></div>
   <img class="hero" src="smile.svg" alt="" width="1026" height="570">
-  <div class="row wrap" style="margin-top:10px"><button class="chip ${kid ? 'on' : ''}" id="kid" aria-pressed="${kid}">★ ${t('Kid mode')}</button><a class="chip" href="#/book">${t('Book a visit')}</a><a class="chip" href="#/doctors">${t('My dentist')}</a><a class="chip" href="#/family">♥ ${t('Family')}</a><a class="chip" href="#/kit">${t('Photo kit and tips')}</a></div>
+  <div id="alerts"></div>
+  <div class="row wrap" style="margin-top:10px"><a class="chip" href="#/healing">${t('Healing check-in')}</a><a class="chip" href="#/openings">${t('Earlier openings')}</a><a class="chip" href="#/plans">${t('Treatment plan')}</a><button class="chip ${kid ? 'on' : ''}" id="kid" aria-pressed="${kid}">★ ${t('Kid mode')}</button><a class="chip" href="#/book">${t('Book a visit')}</a><a class="chip" href="#/doctors">${t('My dentist')}</a><a class="chip" href="#/family">♥ ${t('Family')}</a><a class="chip" href="#/kit">${t('Photo kit and tips')}</a></div>
   ${due ? `<a class="card" href="#/result/${due.id}"><b>${t('Time for your recheck')}</b><div class="mute small">${date(dueAt(due))}</div></a>` : ''}
   <h2>${t('Your checks')}</h2>${cases.map(c => caseCard(c, '#/result/' + c.id)).join('') || `<div class="card mute">${t('Nothing yet.')} ${cloud.on() ? '' : `<button class="ghost" id="demo">${t('Load sample data')}</button>`}</div>`}
   <p class="mute small" style="margin-top:16px">${t('Severe swelling, fever, trouble breathing or swallowing: call 911 or go to an emergency room.')}</p>`;
   on('#demo', 'click', async b => { b.disabled = true; await loadDemo(); route(); });
+  C.patientAlerts().then(html => { const box = $('#alerts'); if (box) box.innerHTML = html; }).catch(e => console.warn(e));
   on('#kid', 'click', () => { kid = !kid; if (draft) { draft.kid = kid; persist(); } home(); });
   on('#restart', 'click', async () => { if (!confirm(t('Delete the unfinished photos?'))) return; draft = null; clearTimeout(saving); await clearDraft(); home(); });
 }
@@ -212,6 +215,7 @@ const markList = (c, edit) => c.marks.map((m, i) => `<div class="card row betwee
 const strip = (c, cur) => `<div class="row" style="overflow-x:auto;margin-top:8px">${Object.entries(c.photos).map(([id, p]) => `<button data-photo="${id}" class="shot ${id === cur ? 'on' : ''}" style="flex:0 0 76px"><img src="${p.src}" alt="${shotName(id)}"></button>`).join('')}</div>`;
 const messageLink = href => `<a class="ghost noprint" href="${href}" style="margin-top:12px;display:block;text-align:center">✉ ${t('Message')}</a>`;
 let P, sendTo = [];
+let C;
 
 const profileFor = async c => { const all = await P.patients(); return all.find(p => p.id === c.pid) ?? all.find(p => p.name.trim().toLowerCase() === c.patient.trim().toLowerCase()); };
 const doctorFor = async c => { const all = await P.doctors(); return c.did ?? (all.find(d => d.id === P.myDoc()) ?? all[0])?.id; };
@@ -314,8 +318,9 @@ async function household() {
 async function inbox() {
   const cases = await allCases(), rank = c => c.status === 'reviewed' ? 3 : { urgent: 0, soon: 1, '': 2 }[urgency(c)[0]];
   cases.sort((a, b) => rank(a) - rank(b));
-  app.innerHTML = `<h1>${t('Inbox')}</h1><p class="sub">${cases.filter(c => c.status !== 'reviewed').length} ${t('waiting · most urgent first')}</p>${cases.map(c => caseCard(c, '#/case/' + c.id)).join('') || `<div class="card mute">${t('No cases yet.')} ${cloud.on() ? '' : `<button class="ghost" id="demo">${t('Load sample data')}</button>`}</div>`}`;
+  app.innerHTML = `<h1>${t('Inbox')}</h1><p class="sub">${cases.filter(c => c.status !== 'reviewed').length} ${t('waiting · most urgent first')}</p><div id="chips"></div>${cases.map(c => caseCard(c, '#/case/' + c.id)).join('') || `<div class="card mute">${t('No cases yet.')} ${cloud.on() ? '' : `<button class="ghost" id="demo">${t('Load sample data')}</button>`}</div>`}`;
   on('#demo', 'click', async b => { b.disabled = true; await loadDemo(); route(); });
+  C.dentistChips().then(html => { const box = $('#chips'); if (box) box.innerHTML = html; }).catch(e => console.warn(e));
 }
 
 async function health(c) {
@@ -410,11 +415,12 @@ function brush() {
   });
 }
 
-const DENTIST = ['inbox', 'case', 'invitenew', 'office', 'me', 'dvisits', 'dmessages', 'dthread'], PATIENT = ['', 'family', 'kit', 'result', 'new', 'capture', 'send', 'visits', 'book', 'messages', 'thread', 'profile', 'doctors', 'progress', 'brush', 'pay'];
+const DENTIST = ['inbox', 'case', 'invitenew', 'office', 'me', 'dvisits', 'dmessages', 'dthread', 'today', 'watch', 'fill', 'dplans'], PATIENT = ['', 'family', 'kit', 'result', 'new', 'capture', 'send', 'visits', 'book', 'messages', 'thread', 'profile', 'doctors', 'progress', 'brush', 'pay', 'healing', 'openings', 'plans', 'prep'];
 async function route() {
   stopCamera(); hush(); coach = false; clearInterval(timer); if (rec?.state === 'recording') rec.stop(); urls.forEach(URL.revokeObjectURL); urls = [];
   const [, page = '', id] = location.hash.split('/');
   P ??= people({ app, $, $$, on, esc, t, toast, stamp, allCases, getKV, setKV, getLang, setLang, calendar });
+  C ??= care({ app, $, $$, on, esc, t, toast, stamp, getKV, setKV, getLang, calendar, P });
   const u = cloud.user();
   if (u?.role === 'owner' && !['owner', 'account'].includes(page)) return location.replace('#/owner');
   if (u?.role === 'doctor' && PATIENT.includes(page)) return location.replace('#/inbox');
@@ -432,7 +438,7 @@ async function route() {
   tabs.innerHTML = items.map(([h, i, l, k]) => `<a href="${h}" class="${k.includes(page) ? 'on' : ''}"><span>${i}</span>${l}</a>`).join('');
   if (!quiet) scrollTo(0, 0);
   if (page === 'send' && u) sendTo = await P.doctors();
-  const pages = { owner: () => owner({ app, $, on, esc, t, toast, done: signedChange }), pay: () => P.pay(id), account: () => account({ app, $, on, esc, t, toast, done: signedChange }), '': home, family: household, profile: () => P.profile(id), doctors: () => P.doctorList(), me: () => P.doctorProfile(id), book: () => P.book(id), visits: () => P.visits('patient'), dvisits: () => P.visits('dentist'), messages: () => P.inboxMessages('patient'), dmessages: () => P.inboxMessages('dentist'), thread: () => P.thread('patient', id), dthread: () => P.thread('dentist', id), new: symptoms, capture, send, result: () => result(id), inbox, case: () => review(id), progress: () => compare(), brush, kit, invite: () => invited(id), invitenew: invite, office };
+  const pages = { healing: () => C.healing(), openings: () => C.openings(), plans: () => C.plans(), prep: () => C.prep(id), today: () => C.today(), watch: () => C.watch(), fill: () => C.fill(), dplans: () => C.dplans(), owner: () => owner({ app, $, on, esc, t, toast, done: signedChange }), pay: () => P.pay(id), account: () => account({ app, $, on, esc, t, toast, done: signedChange }), '': home, family: household, profile: () => P.profile(id), doctors: () => P.doctorList(), me: () => P.doctorProfile(id), book: () => P.book(id), visits: () => P.visits('patient'), dvisits: () => P.visits('dentist'), messages: () => P.inboxMessages('patient'), dmessages: () => P.inboxMessages('dentist'), thread: () => P.thread('patient', id), dthread: () => P.thread('dentist', id), new: symptoms, capture, send, result: () => result(id), inbox, case: () => review(id), progress: () => compare(), brush, kit, invite: () => invited(id), invitenew: invite, office };
   try { await (pages[page] ?? home)(); }
   catch (e) { console.warn(e); if (!cloud.on()) throw e; app.innerHTML = `<div class="card">${t('Could not reach the server. Check your connection and try again.')}<br><a class="ghost" href="#/account">${t('Account')}</a></div>`; }
 }
@@ -444,7 +450,7 @@ async function signedChange(how) {
 let quiet = false;
 // Signed in, new messages and answers show up without reloading. Never redraws over something being typed.
 async function refresh() {
-  if (!cloud.on() || document.hidden || !/^#\/(|result|visits|dvisits|messages|dmessages|thread|dthread|inbox)(\/|$)/.test(location.hash || '#/')) return;
+  if (!cloud.on() || document.hidden || !/^#\/(|result|visits|dvisits|today|watch|openings|messages|dmessages|thread|dthread|inbox)(\/|$)/.test(location.hash || '#/')) return;
   if (app.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   if ($('#msg')?.value) return;
   const top = scrollY; quiet = true;
