@@ -12,6 +12,7 @@ import { SHOTS, guide } from './shots.js';
 import { prepare, loadImage, render, MODES } from './image.js';
 import { loadDemo } from './demo.js';
 import { t, tIn, getLang, setLang } from './i18n.js';
+import { scan, project, GOALS } from './preview.js';
 import { startCamera, stopCamera } from './camera.js';
 import { TRACKS, PROCEDURES, WEAR, DECISIONS, trackLine, visitNote } from './tracks.js';
 import { calendar, recorder, inviteLink, readInvite } from './media.js';
@@ -229,6 +230,18 @@ let C;
 const profileFor = async c => { const all = await P.patients(); return all.find(p => p.id === c.pid) ?? all.find(p => p.name.trim().toLowerCase() === c.patient.trim().toLowerCase()); };
 const doctorFor = async c => { const all = await P.doctors(); return c.did ?? (all.find(d => d.id === P.myDoc()) ?? all[0])?.id; };
 
+const slider = (before, after) => `<div class="compare" style="margin-top:8px"><img src="${after}" alt="${t('Possible result')}"><div class="top" style="clip-path:inset(0 50% 0 0)"><img src="${before}" alt="${t('Now')}"></div></div>
+  <input type="range" class="wipe" value="50" aria-label="${t('Compare')}"><div class="row between mute small"><span>${t('Now')}</span><span>${t('Possible result')}</span></div>
+  <p class="mute small">${t('Illustration only. It is not a promise of your result.')}</p>`;
+async function showPreview(box, c, proj) {
+  const photo = c.photos[proj.shot];
+  if (!photo || !proj.ops.length) { box.innerHTML = ''; return; }
+  const after = await project(photo.src, proj.ops, c.marks.filter(m => m.shot === proj.shot));
+  if (!box.isConnected) return;
+  box.innerHTML = slider(photo.src, after);
+  box.querySelector('.wipe').addEventListener('input', e => box.querySelector('.top').style.clipPath = `inset(0 ${100 - e.target.value}% 0 0)`);
+}
+
 async function result(id, cur) {
   const c = await getCase(id); if (!c) return location.replace('#/');
   if (c.status !== 'reviewed') { c.marks = []; c.draw = []; }
@@ -242,6 +255,7 @@ async function result(id, cur) {
   const tracker = `<div class="card">${step(true, t('Sent'), stamp(c.created))}${step(!!c.seenAt || done, t('Seen by your dentist'), c.seenAt ? stamp(c.seenAt) : done ? '' : t('Not yet'))}${step(done, t('Answered'), done ? (c.reviewedAt ? stamp(c.reviewedAt) : '') : t('Expected by') + ' ' + stamp(c.created + hours * 36e5))}${done ? '' : `<p class="mute small">${t("Severe swelling, fever, trouble breathing or swallowing: call 911 or go to an emergency room.")}</p>`}</div>`;
   const priced = plan.map(p => [money(p.cost), money(p.ins) ?? 0]), total = priced.length && priced.every(x => x[0] !== null) ? priced.reduce((n, [a, b]) => n + Math.max(0, a - b), 0) : null;
   app.innerHTML = `<div class="row between"><h1>${date(c.created)}</h1>${status(c)}</div>${tracker}
+  ${done && c.proj?.show ? `<h2>${t('What treatment could look like')}</h2>${c.proj.goals ? `<div class="card"><b>${t('Goals and timeline')}</b><p style="white-space:pre-line">${esc(c.proj.goals)}</p></div>` : ''}<div id="proj"></div>` : ''}
   ${done && c.dx ? `<div class="card"><b>${t('Diagnosis')}</b><p style="white-space:pre-line">${esc(c.dx)}</p></div>` : ''}
   ${done && ex && ex.parts.some(Boolean) ? `<h2>${t('Explain it to me')}</h2>${['What we saw', 'What to do', 'If you wait'].map((h, i) => ex.parts[i] ? `<div class="card"><b>${t(h)}</b><p lang="${ex.lang}">${esc(ex.parts[i])}</p></div>` : '').join('')}<div class="row wrap noprint" style="margin-top:8px"><button class="ghost" id="hear">▶ ${t('Read it aloud')}</button><button class="ghost" id="other">${getLang() === 'es' ? 'English' : 'Español'}</button></div>` : ''}
   ${c.status === 'reviewed' ? `<div class="card"><b>${t("Dentist's notes")}</b><p>${esc(c.demo ? t(c.reply) : c.reply)}</p>${c.recall ? `<p class="mute small">${t('Next visit')}: ${t(c.recall)}</p><button class="ghost noprint" id="remind">${t('Remind me')}</button>` : ''}</div>` : ''}
@@ -255,6 +269,7 @@ async function result(id, cur) {
   <div class="row noprint" style="margin-top:8px"><button class="ghost" id="pdf">${t('Save as PDF')}</button><button class="ghost" id="del">${t('Delete')}</button></div>
   ${messageLink('#/thread/' + await doctorFor(c))}`;
   await viewer($('#viewer'), c.photos[cur], () => numbered(c, cur), null, () => (c.draw ?? []).filter(d => d.shot === cur).map(d => d.pts));
+  if (done && c.proj?.show) await showPreview($('#proj'), c, c.proj);
   on('[data-photo]', 'click', el => result(id, el.dataset.photo));
   on('#hear', 'click', () => speak(ex.parts.filter(Boolean).join(' '), ex.lang, true));
   on('#other', 'click', () => { setLang(getLang() === 'es' ? 'en' : 'es'); route(); });
@@ -355,6 +370,7 @@ async function review(id) {
   <p class="mute small" style="margin-top:4px">${t('View modes recolor the photo to help you look. They do not diagnose.')}</p>
   <div id="viewer"></div><div class="row" style="margin-top:6px"><button class="chip ${ui.pen ? 'on' : ''}" id="pen" aria-pressed="${ui.pen}">✎ ${t('Circle')}</button><button class="chip" id="undo">${t('Undo circle')}</button></div>${strip(c, ui.shot)}${media(c)}
   <button class="ghost" id="retake" style="margin-top:8px">${t('Ask for a new photo of this view')}</button>
+  <div class="card"><button class="ghost" id="scan">✦ ${t('Quick scan this photo')}</button><p class="mute small">${t('Test feature. Color-based guesses that can be wrong or miss problems. Nothing counts until you confirm it.')}</p><div id="sugs"></div></div>
   <h2>${t('Mark as')}</h2><div class="row wrap">${Object.entries(FINDINGS).map(([k, [l, col]]) => `<button class="chip ${ui.type === k ? 'on' : ''}" data-type="${k}"><span style="color:${col}">●</span> ${t(l)}</button>`).join('')}</div>
   <div class="row"><select id="tooth"><option value="">${t('Tooth # (optional)')}</option>${Array.from({ length: 32 }, (_, i) => `<option ${ui.tooth == i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select><input id="mnote" placeholder="${t('Note for next mark')}" maxlength="200" value="${esc(ui.note)}"></div>
   <div id="marks"></div>
@@ -363,6 +379,11 @@ async function review(id) {
   ${['What we saw', 'What to do', 'If you wait'].map((h, i) => `<textarea data-part="${['saw', 'todo', 'wait'][i]}" rows="2" maxlength="300" placeholder="${t(h)}" aria-label="${t(h)}">${esc(c.explain?.[['saw', 'todo', 'wait'][i]])}</textarea>`).join('')}
   <h2>${t('Reply to patient')} ${c.lang === 'es' ? `<span class="badge">${t('Spanish speaker')}</span>` : ''}</h2><div class="row wrap">${[...TEMPLATES[c.lang === 'es' ? 'es' : 'en'], ...custom()].map((x, i) => `<button class="chip" data-tpl="${i}" title="${esc(x)}">${esc(x.slice(0, 28))}…</button>`).join('')}<button class="chip" id="savetpl">＋ ${t('Save reply')}</button></div><textarea id="reply" rows="4" maxlength="2000" placeholder="${t('What you see and what to do next')}">${esc(c.reply)}</textarea>
   <select id="recall">${['', 'Within 48 hours', 'Within 2 weeks', '3 months', '6 months'].map(r => `<option value="${r}" ${c.recall === r ? 'selected' : ''}>${r ? t(r) : t('Next visit') + '…'}</option>`).join('')}</select>
+  <h2>${t('Result preview')}</h2><p class="mute small">${t('Uses the photo selected above. Pick what treatment can achieve.')}</p>
+  <div class="row wrap">${Object.entries(GOALS).map(([k, l]) => `<button class="chip ${c.proj?.ops.includes(k) ? 'on' : ''}" data-op="${k}">${t(l)}</button>`).join('')}</div>
+  <div id="proj"></div>
+  <textarea id="goals" rows="3" maxlength="600" placeholder="${t('Goals and timeline, for example: whiter in 2 weeks')}" aria-label="${t('Goals and timeline')}">${esc(c.proj?.goals)}</textarea>
+  <label class="card small"><input type="checkbox" id="showproj" ${c.proj?.show ? 'checked' : ''}>${t('I approve this preview. Show it to the patient.')}</label>
   <h2>${t('Treatment plan')}</h2>${c.plan.map((p, i) => `<div class="card row between"><span>${esc(p.what)} <span class="mute small">${esc(p.cost)}${p.ins ? ' · ' + t('insurance') + ' ' + esc(p.ins) : ''}</span></span><button class="ghost" data-unplan="${i}" aria-label="${t('Remove')}">✕</button></div>`).join('')}
   <input id="what" placeholder="${t('Treatment')}" maxlength="120"><div class="row"><input id="cost" placeholder="${t('Price')}" inputmode="decimal" maxlength="30"><input id="ins" placeholder="${t('Insurance pays')}" inputmode="decimal" maxlength="30"><button class="ghost" id="addplan">${t('Add')}</button></div>
   <div class="row wrap" style="margin-top:10px">${c.slots.map((x, i) => `<button class="chip" data-unslot="${i}">${when(x)} ✕</button>`).join('')}</div>
@@ -396,6 +417,22 @@ async function review(id) {
   on('#copynote', 'click', async () => { await keep(); try { await navigator.clipboard.writeText(visitNote(c, $('#evalcode').value, FINDINGS, t, locale())); toast(t('Visit note copied')); } catch { toast(t('Could not copy')); } });
   on('#tooth', 'change', el => ui.tooth = el.value);
   on('#mnote', 'input', el => ui.note = el.value);
+  const proj = () => c.proj ??= { shot: ui.shot, ops: [], goals: '', show: false };
+  // Changing the picture takes back the approval, so the patient never sees one the dentist has not looked at.
+  const changed = async () => { c.proj.show = false; $('#showproj').checked = false; await saveCase(c); await showPreview($('#proj'), c, c.proj); };
+  on('[data-op]', 'click', async el => { const p = proj(), k = el.dataset.op, i = p.ops.indexOf(k); i < 0 ? p.ops.push(k) : p.ops.splice(i, 1); p.shot = ui.shot; el.classList.toggle('on', i < 0); await changed(); });
+  on('#goals', 'change', async el => { proj().goals = el.value.trim(); await saveCase(c); });
+  on('#showproj', 'change', async el => { proj().show = el.checked; await saveCase(c); });
+  const suggest = () => {
+    const box = $('#sugs'), mine = ui.sugs?.shot === ui.shot ? ui.sugs.items : null;
+    if (!mine) return;
+    box.innerHTML = mine.map((s, i) => `<div class="row between" style="margin-top:8px;--c:${FINDINGS[s.type][1]}"><span><span class="dot"></span> ${t(FINDINGS[s.type][0])} <span class="mute small">(${Math.round(s.x * 100)}%, ${Math.round(s.y * 100)}%)</span></span><span class="row"><button class="chip on" data-yes="${i}">${t('Confirm')}</button><button class="chip" data-nope="${i}">${t('Dismiss')}</button></span></div>`).join('') || `<p class="small">${t('Nothing flagged. Still check the photo yourself.')}</p>`;
+    on('[data-yes]', 'click', async el => { const [s] = mine.splice(+el.dataset.yes, 1); c.marks.push({ shot: ui.shot, ...s, tooth: '', note: '' }); await saveCase(c); list(); v.draw(); suggest(); });
+    on('[data-nope]', 'click', el => { mine.splice(+el.dataset.nope, 1); suggest(); });
+  };
+  on('#scan', 'click', async b => { b.disabled = true; const shot = ui.shot; try { ui.sugs = { shot, items: await scan(c.photos[shot].src) }; suggest(); } catch { toast(t("Couldn't read that photo. Try a JPEG.")); } b.disabled = false; });
+  suggest();
+  if (c.proj) showPreview($('#proj'), c, c.proj);
   on('#retake', 'click', async b => {
     const name = SHOTS.find(s => s.id === ui.shot).name, p = await profileFor(c), d = await doctorFor(c);
     const text = c.lang === 'es' ? `Necesito una foto nueva: ${tIn('es', name)}. Toca Revisión y envíala otra vez.` : `I need a new photo: ${name}. Tap Check and send it again.`;
