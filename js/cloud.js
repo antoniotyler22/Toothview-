@@ -88,7 +88,7 @@ async function toCase(row) {
     id: row.id, pid: row.patient_id, did: row.doctor_id, created: Date.parse(row.created_at), booked: time(row.booked),
     patient: str(d.patient, 120), teeth: (d.teeth ?? []).map(n => num(n, 1, 32)).filter(Boolean), pain: num(d.pain, 0, 10),
     symptoms: (d.symptoms ?? []).map(x => str(x, 60)), note: str(d.note), lang: oneOf(d.lang, ['en', 'es'], 'en'), kid: !!d.kid,
-    track, tray: str(d.tray, 3), wear: str(d.wear, 40), procedure: str(d.procedure, 80), day: str(d.day, 3),
+    track, tray: str(d.tray, 3), wear: str(d.wear, 40), procedure: str(d.procedure, 80), day: str(d.day, 3), since: str(d.since, 20),
     photos, video: await file(d.video), voice: await file(d.voice),
     reply: str(r.reply), dx: str(r.dx, 1000), recall: oneOf(r.recall, RECALLS), status: oneOf(r.status, ['new', 'reviewed'], 'new'), explain: r.explain ?? null,
     decision: oneOf(r.decision, DECISIONS[track] ?? []), draw: r.draw ?? [], messages: [],
@@ -131,8 +131,8 @@ export async function saveCase(c) {
   }
   const extra = {};
   for (const k of ['video', 'voice']) if (c[k]) { await upload(base + k, c[k]); extra[k] = { path: base + k }; }
-  const { patient, teeth, pain, symptoms, note, lang, kid, track, tray, wear, procedure, day } = c;
-  must(await db.from('cases').insert({ id: c.id, patient_id: pid, doctor_id: c.did, data: { patient, teeth, pain, symptoms, note, lang, kid, track, tray, wear, procedure, day, photos, ...extra } }));
+  const { patient, teeth, pain, symptoms, note, lang, kid, track, tray, wear, procedure, day, since } = c;
+  must(await db.from('cases').insert({ id: c.id, patient_id: pid, doctor_id: c.did, data: { patient, teeth, pain, symptoms, note, lang, kid, track, tray, wear, procedure, day, since, photos, ...extra } }));
   known.set(c.id, null);
 }
 export async function deleteCase(id) {

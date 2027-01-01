@@ -11,7 +11,7 @@ import { EXPLAIN, explanation } from './explain.js';
 import { SHOTS, guide } from './shots.js';
 import { prepare, loadImage, render, MODES } from './image.js';
 import { loadDemo } from './demo.js';
-import { t, getLang, setLang } from './i18n.js';
+import { t, tIn, getLang, setLang } from './i18n.js';
 import { startCamera, stopCamera } from './camera.js';
 import { TRACKS, PROCEDURES, WEAR, DECISIONS, trackLine, visitNote } from './tracks.js';
 import { calendar, recorder, inviteLink, readInvite } from './media.js';
@@ -25,6 +25,8 @@ const $ = s => app.querySelector(s), $$ = s => [...app.querySelectorAll(s)];
 const on = (sel, ev, fn) => $$(sel).forEach(el => el.addEventListener(ev, e => fn(el, e)));
 const FINDINGS = { cavity: ['Possible cavity', '#ff6b7d'], crack: ['Crack / chip', '#c58bff'], gum: ['Gum inflammation', '#ff8a3d'], plaque: ['Plaque / tartar', '#ffd93d'], stain: ['Stain', '#b98a5b'], wear: ['Enamel wear', '#5ab8ff'], filling: ['Filling / crown issue', '#3ee6c4'], other: ['Other', '#d7ddee'] };
 const SYMPTOMS = ['Cold sensitivity', 'Hot sensitivity', 'Hurts to chew', 'Bleeding gums', 'Swelling', 'Fever', 'Knocked or broken tooth', 'Bad breath'];
+const SINCE = ['Today', 'A few days', '1 to 2 weeks', 'Over 2 weeks'];
+const danger = s => s.some(x => x === 'Swelling' || x === 'Fever');
 const shotName = id => t(SHOTS.find(s => s.id === id)?.name ?? id);
 const urgency = c => c.symptoms.some(s => ['Swelling', 'Fever', 'Knocked or broken tooth'].includes(s)) || c.pain >= 7 ? ['urgent', 'Urgent'] : c.pain >= 4 || c.symptoms.length > 1 ? ['soon', 'Soon'] : ['', 'Routine'];
 const status = c => c.status === 'reviewed' ? `<span class="badge done">${t('Reviewed')}</span>` : `<span class="badge">${t('Waiting')}</span>`;
@@ -83,6 +85,8 @@ async function symptoms() {
   <h2>${t('Which teeth?')} <span class="mute small">${t('optional')}</span></h2><p class="mute small">${t('Upper, right to left')}</p><div class="teeth">${row(1, 1)}</div><p class="mute small" style="margin-top:8px">${t('Lower, right to left')}</p><div class="teeth">${row(32, -1)}</div>
   <h2>${t('Pain')}: <span id="pv">${draft.pain}</span>/10</h2><input type="range" id="pain" min="0" max="10" value="${draft.pain}">
   <h2>${t('Symptoms')}</h2><div class="row wrap">${SYMPTOMS.map(x => `<button class="chip ${draft.symptoms.includes(x) ? 'on' : ''}" data-s="${x}">${t(x)}</button>`).join('')}</div>
+  <p class="card small" id="warn" role="alert" ${danger(draft.symptoms) ? '' : 'hidden'}>⚠ ${t("Severe swelling, fever, trouble breathing or swallowing: call 911 or go to an emergency room.")}</p>
+  <select id="since" aria-label="${t('When did it start?')}"><option value="">${t('When did it start?')}</option>${SINCE.map(x => `<option value="${x}" ${draft.since === x ? 'selected' : ''}>${t(x)}</option>`).join('')}</select>
   <textarea id="note" rows="3" maxlength="1000" placeholder="${t('Anything else?')}">${esc(draft.note)}</textarea>
   <button class="primary" id="next">${t('Next: take photos')}</button>`;
   on('#name', 'input', el => draft.patient = el.value);
@@ -90,10 +94,11 @@ async function symptoms() {
   on('#tray,#day', 'input', el => draft[el.id] = el.value);
   on('#wear,#procedure', 'change', el => draft[el.id] = el.value);
   on('#note', 'input', el => draft.note = el.value);
+  on('#since', 'change', el => draft.since = el.value);
   on('#pain', 'input', el => $('#pv').textContent = draft.pain = +el.value);
   const toggle = (list, v, el) => { const i = list.indexOf(v); i < 0 ? list.push(v) : list.splice(i, 1); el.classList.toggle('on'); };
   on('[data-tooth]', 'click', el => toggle(draft.teeth, +el.dataset.tooth, el));
-  on('[data-s]', 'click', el => toggle(draft.symptoms, el.dataset.s, el));
+  on('[data-s]', 'click', el => { toggle(draft.symptoms, el.dataset.s, el); $('#warn').hidden = !danger(draft.symptoms); });
   on('#next', 'click', () => { if (!draft.patient.trim()) return toast(t('Add your name first')); location.hash = '#/capture'; });
 }
 
@@ -226,6 +231,7 @@ const doctorFor = async c => { const all = await P.doctors(); return c.did ?? (a
 
 async function result(id, cur) {
   const c = await getCase(id); if (!c) return location.replace('#/');
+  if (c.status !== 'reviewed') { c.marks = []; c.draw = []; }
   cur ??= c.marks[0]?.shot ?? Object.keys(c.photos)[0];
   const plan = c.plan ?? [], slots = c.slots ?? [], due = dueAt(c);
   const dentist = (await P.doctors()).find(d => d.id === c.did), hours = dentist?.replyHours ?? replyHours();
@@ -339,13 +345,16 @@ async function review(id) {
   if (ui.id !== id) ui = { id, shot: Object.keys(c.photos)[0], type: 'cavity', tooth: '', mode: 'normal', pen: false };
   c.draw ??= []; c.plan ??= []; c.slots ??= [];
   if (!c.seenAt) { c.seenAt = Date.now(); await saveCase(c); }
+  const earlier = (await allCases()).filter(x => x.id !== c.id && (c.pid ? x.pid === c.pid : x.patient.trim().toLowerCase() === c.patient.trim().toLowerCase()));
   app.innerHTML = `<div class="row between"><h1>${esc(c.patient)}</h1><span class="badge ${urgency(c)[0]}">${t(urgency(c)[1])}</span></div>
-  <div class="card small">${t('Pain')} ${c.pain}/10 · ${t('Teeth')} ${c.teeth.join(', ') || '—'}<br>${esc(c.symptoms.map(t).join(', ') || t('No symptoms picked'))}${c.note ? '<br>“' + esc(c.demo ? t(c.note) : c.note) + '”' : ''}</div>
+  <div class="card small">${t('Pain')} ${c.pain}/10 · ${t('Teeth')} ${c.teeth.join(', ') || '—'}${c.since ? ' · ' + t('Started') + ': ' + t(c.since) : ''}<br>${esc(c.symptoms.map(t).join(', ') || t('No symptoms picked'))}${c.note ? '<br>“' + esc(c.demo ? t(c.note) : c.note) + '”' : ''}</div>
   ${await health(c)}
+  ${earlier.length ? `<details class="card small"><summary><b>${t('Earlier checks')} (${earlier.length})</b></summary>${earlier.map(x => `<a class="row between" style="margin-top:8px;color:inherit" href="#/case/${x.id}"><span>${date(x.created)}${x.dx ? ' · ' + esc(x.dx.slice(0, 60)) : ''}</span>${status(x)}</a>`).join('')}</details>` : ''}
   ${trackLine(c) ? `<div class="card small"><b>${t(TRACKS[c.track])}</b><br>${esc(trackLine(c, t))}<div class="row wrap" style="margin-top:8px">${DECISIONS[c.track].map(d => `<button class="chip ${c.decision === d ? 'on' : ''}" data-decide="${d}">${t(d)}</button>`).join('')}</div></div>` : ''}
   <div class="row wrap" style="margin-top:10px">${MODES.map(([v, l]) => `<button class="chip ${ui.mode === v ? 'on' : ''}" data-mode="${v}">${t(l)}</button>`).join('')}</div>
   <p class="mute small" style="margin-top:4px">${t('View modes recolor the photo to help you look. They do not diagnose.')}</p>
   <div id="viewer"></div><div class="row" style="margin-top:6px"><button class="chip ${ui.pen ? 'on' : ''}" id="pen" aria-pressed="${ui.pen}">✎ ${t('Circle')}</button><button class="chip" id="undo">${t('Undo circle')}</button></div>${strip(c, ui.shot)}${media(c)}
+  <button class="ghost" id="retake" style="margin-top:8px">${t('Ask for a new photo of this view')}</button>
   <h2>${t('Mark as')}</h2><div class="row wrap">${Object.entries(FINDINGS).map(([k, [l, col]]) => `<button class="chip ${ui.type === k ? 'on' : ''}" data-type="${k}"><span style="color:${col}">●</span> ${t(l)}</button>`).join('')}</div>
   <div class="row"><select id="tooth"><option value="">${t('Tooth # (optional)')}</option>${Array.from({ length: 32 }, (_, i) => `<option ${ui.tooth == i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select><input id="mnote" placeholder="${t('Note for next mark')}" maxlength="200" value="${esc(ui.note)}"></div>
   <div id="marks"></div>
@@ -387,6 +396,11 @@ async function review(id) {
   on('#copynote', 'click', async () => { await keep(); try { await navigator.clipboard.writeText(visitNote(c, $('#evalcode').value, FINDINGS, t, locale())); toast(t('Visit note copied')); } catch { toast(t('Could not copy')); } });
   on('#tooth', 'change', el => ui.tooth = el.value);
   on('#mnote', 'input', el => ui.note = el.value);
+  on('#retake', 'click', async b => {
+    const name = SHOTS.find(s => s.id === ui.shot).name, p = await profileFor(c), d = await doctorFor(c);
+    const text = c.lang === 'es' ? `Necesito una foto nueva: ${tIn('es', name)}. Toca Revisión y envíala otra vez.` : `I need a new photo: ${name}. Tap Check and send it again.`;
+    b.disabled = true; await P.post(p.id, d, 'dentist', text); toast(t('Request sent'));
+  });
   on('[data-photo]', 'click', async el => { ui.shot = el.dataset.photo; await keep(); review(id); });
   const keep = async () => {
     const [saw, todo, wait] = ['saw', 'todo', 'wait'].map(k => $(`[data-part="${k}"]`).value.trim());

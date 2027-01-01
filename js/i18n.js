@@ -521,9 +521,17 @@ const ES = {
  'Update review':'Actualizar revisión',
  'Written by the dentist. The patient sees it after you send the review.':'Lo escribe el dentista. El paciente lo ve cuando envías la revisión.',
  'Type or change the diagnosis':'Escribe o cambia el diagnóstico',
+ 'A few days':'Unos días',
+ '1 to 2 weeks':'1 a 2 semanas',
+ 'Over 2 weeks':'Más de 2 semanas',
+ 'When did it start?':'¿Cuándo empezó?',
+ 'Started':'Empezó',
+ 'Earlier checks':'Revisiones anteriores',
+ 'Ask for a new photo of this view':'Pedir una foto nueva de esta vista',
 };
 let lang = 'en';
 try { if (localStorage.getItem('tv-lang') === 'es') lang = 'es'; } catch {}
 export const getLang = () => lang;
 export function setLang(l) { lang = l === 'es' ? 'es' : 'en'; try { localStorage.setItem('tv-lang', lang); } catch {} }
+export const tIn = (l, s) => (l === 'es' && ES[s]) || s;
 export const t = s => (lang === 'es' && ES[s]) || s;
