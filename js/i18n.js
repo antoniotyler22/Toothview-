@@ -551,5 +551,6 @@ let lang = 'en';
 try { if (localStorage.getItem('tv-lang') === 'es') lang = 'es'; } catch {}
 export const getLang = () => lang;
 export function setLang(l) { lang = l === 'es' ? 'es' : 'en'; try { localStorage.setItem('tv-lang', lang); } catch {} }
+ES["Your dentist reviewed this check, so it stays in your record and can't be deleted."] = 'Tu dentista revisó esta consulta, así que queda en tu expediente y no se puede borrar.';
 export const tIn = (l, s) => (l === 'es' && ES[s]) || s;
 export const t = s => (lang === 'es' && ES[s]) || s;

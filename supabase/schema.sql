@@ -156,3 +156,15 @@ create policy media_see on storage.objects for select to authenticated using (bu
   or exists (select 1 from public.cases c join public.patients p on p.id = c.patient_id
              where c.id::text = (storage.foldername(name))[2] and p.owner::text = (storage.foldername(name))[1]
                and c.doctor_id = (select auth.uid()) and private.is_doctor())));
+
+-- A check the dentist has answered is part of the dental record: the patient can no longer delete it or its files.
+create function private.case_reviewed(c text) returns boolean language sql stable security definer set search_path = '' as
+  $$ select exists (select 1 from public.reviews where case_id::text = c and data->>'status' = 'reviewed') $$;
+create function private.patient_reviewed(p uuid) returns boolean language sql stable security definer set search_path = '' as
+  $$ select exists (select 1 from public.cases x join public.reviews r on r.case_id = x.id where x.patient_id = p and r.data->>'status' = 'reviewed') $$;
+revoke execute on function private.case_reviewed(text), private.patient_reviewed(uuid) from public;
+grant execute on function private.case_reviewed(text), private.patient_reviewed(uuid) to authenticated;
+alter policy drop_case on public.cases using (private.owns_patient(patient_id) and not private.case_reviewed(id::text));
+alter policy drop_patient on public.patients using (owner = (select auth.uid()) and not private.patient_reviewed(id));
+alter policy media_drop on storage.objects using (bucket_id = 'media' and (storage.foldername(name))[1] = (select auth.uid())::text and not private.case_reviewed((storage.foldername(name))[2]));
+alter policy media_update on storage.objects using (bucket_id = 'media' and (storage.foldername(name))[1] = (select auth.uid())::text and not private.case_reviewed((storage.foldername(name))[2]));

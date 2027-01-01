@@ -266,7 +266,8 @@ async function result(id, cur) {
   ${trackLine(c) ? `<div class="card small">${esc(trackLine(c, t))}${c.decision ? `<p><span class="badge ${c.decision === DECISIONS.healing[2] ? 'urgent' : 'done'}">${t(c.decision)}</span></p>` : ''}<button class="ghost noprint" id="nextcheck" style="margin-top:8px">${t('Remind me of my next check-in')}</button></div>` : ''}
   <div id="viewer"></div>${strip(c, cur)}${markList(c)}${media(c)}
   ${c.booked ? '' : `<button class="primary noprint" id="appt">${t('Request an appointment')}</button>`}
-  <div class="row noprint" style="margin-top:8px"><button class="ghost" id="pdf">${t('Save as PDF')}</button><button class="ghost" id="del">${t('Delete')}</button></div>
+  <div class="row noprint" style="margin-top:8px"><button class="ghost" id="pdf">${t('Save as PDF')}</button>${done && !c.demo ? '' : `<button class="ghost" id="del">${t('Delete')}</button>`}</div>
+  ${done && !c.demo ? `<p class="mute small noprint">${t("Your dentist reviewed this check, so it stays in your record and can't be deleted.")}</p>` : ''}
   ${messageLink('#/thread/' + await doctorFor(c))}`;
   await viewer($('#viewer'), c.photos[cur], () => numbered(c, cur), null, () => (c.draw ?? []).filter(d => d.shot === cur).map(d => d.pts));
   if (done && c.proj?.show) await showPreview($('#proj'), c, c.proj);
@@ -280,7 +281,9 @@ async function result(id, cur) {
   on('[data-slot]', 'click', async el => { c.booked = el.dataset.slot; await saveCase(c); result(id, cur); });
   on('#ics', 'click', () => calendar(t('Dentist appointment'), c.booked));
   on('#appt', 'click', async () => { const p = await profileFor(c); P.setMe(p.id); location.hash = '#/book'; });
-  on('#del', 'click', async () => { if (confirm(t('Delete this check and its photos?'))) { await deleteCase(id); location.hash = '#/'; } });
+  on('#del', 'click', async () => { if (!confirm(t('Delete this check and its photos?'))) return;
+    const now = await getCase(id); if (now?.status === 'reviewed' && !now.demo) return result(id, cur); // reviewed while this screen was open
+    await deleteCase(id); location.hash = '#/'; });
 }
 
 const TEMPLATES = {
