@@ -168,3 +168,12 @@ alter policy drop_case on public.cases using (private.owns_patient(patient_id) a
 alter policy drop_patient on public.patients using (owner = (select auth.uid()) and not private.patient_reviewed(id));
 alter policy media_drop on storage.objects using (bucket_id = 'media' and (storage.foldername(name))[1] = (select auth.uid())::text and not private.case_reviewed((storage.foldername(name))[2]));
 alter policy media_update on storage.objects using (bucket_id = 'media' and (storage.foldername(name))[1] = (select auth.uid())::text and not private.case_reviewed((storage.foldername(name))[2]));
+
+-- The dentist branch compared the patient's name instead of the file path, so dentists saw no photos.
+alter policy media_see on storage.objects using (bucket_id = 'media' and (
+  (storage.foldername(name))[1] = (select auth.uid())::text
+  or exists (select 1 from public.cases c join public.patients p on p.id = c.patient_id
+             where c.id::text = (storage.foldername(objects.name))[2] and p.owner::text = (storage.foldername(objects.name))[1]
+               and c.doctor_id = (select auth.uid()) and private.is_doctor())));
+-- After sending, a patient can only change the booked time.
+revoke update (data) on public.cases from authenticated;
