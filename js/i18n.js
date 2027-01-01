@@ -552,5 +552,28 @@ try { if (localStorage.getItem('tv-lang') === 'es') lang = 'es'; } catch {}
 export const getLang = () => lang;
 export function setLang(l) { lang = l === 'es' ? 'es' : 'en'; try { localStorage.setItem('tv-lang', lang); } catch {} }
 ES["Your dentist reviewed this check, so it stays in your record and can't be deleted."] = 'Tu dentista revisó esta consulta, así que queda en tu expediente y no se puede borrar.';
+ES['X-ray'] = 'Radiografía';
+ES['Have an X-ray from a dentist? Upload the image, or photograph the film against a bright screen.'] = '¿Tienes una radiografía de un dentista? Sube la imagen o toma una foto de la placa sobre una pantalla brillante.';
+ES['Upload X-ray image'] = 'Subir radiografía';
+ES['Privacy'] = 'Privacidad';
+ES['Turn on notifications'] = 'Activar notificaciones';
+ES['Notifications are on'] = 'Las notificaciones están activadas';
+ES['To get notifications on an iPhone, first add ToothView to your Home Screen and open it from there.'] = 'Para recibir notificaciones en un iPhone, primero agrega ToothView a tu pantalla de inicio y ábrela desde ahí.';
+ES['Notifications are blocked in your phone settings.'] = 'Las notificaciones están bloqueadas en los ajustes del teléfono.';
+ES['Could not turn on notifications. Try again.'] = 'No se pudieron activar las notificaciones. Inténtalo otra vez.';
+ES['Change password'] = 'Cambiar contraseña';
+ES['New password (at least 10 characters)'] = 'Nueva contraseña (mínimo 10 caracteres)';
+ES['Save new password'] = 'Guardar nueva contraseña';
+ES['Password saved'] = 'Contraseña guardada';
+ES['Delete my account'] = 'Borrar mi cuenta';
+ES['This removes your account, checks, photos and messages. It cannot be undone.'] = 'Esto elimina tu cuenta, consultas, fotos y mensajes. No se puede deshacer.';
+ES['Account deleted'] = 'Cuenta borrada';
+ES['You have patient checks on file, so the app owner has to close this account.'] = 'Tienes consultas de pacientes guardadas, así que el dueño de la app debe cerrar esta cuenta.';
+ES['Could not delete the account. Try again.'] = 'No se pudo borrar la cuenta. Inténtalo otra vez.';
+ES['I have read the privacy notice and agree.'] = 'Leí el aviso de privacidad y acepto.';
+ES['Forgot password?'] = '¿Olvidaste tu contraseña?';
+ES['Please agree to the privacy notice.'] = 'Acepta el aviso de privacidad.';
+ES['Type your email first'] = 'Primero escribe tu correo';
+ES['If that email has an account, a reset link is on its way.'] = 'Si ese correo tiene una cuenta, te llegará un enlace para restablecerla.';
 export const tIn = (l, s) => (l === 'es' && ES[s]) || s;
 export const t = s => (lang === 'es' && ES[s]) || s;

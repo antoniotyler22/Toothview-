@@ -13,6 +13,7 @@ import { prepare, loadImage, render, MODES } from './image.js';
 import { loadDemo } from './demo.js';
 import { t, tIn, getLang, setLang } from './i18n.js';
 import { scan, project, GOALS } from './preview.js';
+import { privacy } from './privacy.js';
 import { startCamera, stopCamera } from './camera.js';
 import { TRACKS, PROCEDURES, WEAR, DECISIONS, trackLine, visitNote } from './tracks.js';
 import { calendar, recorder, inviteLink, readInvite } from './media.js';
@@ -112,15 +113,16 @@ function capture(resumeCoach) {
   ${draft.kid ? `<div class="stars" aria-label="${got} ${t('stars')}">${'★'.repeat(got)}<span>${'★'.repeat(main.length - got)}</span></div><p class="small">${t(got ? 'Great job!' : 'Big smile!')}</p>` : ''}
   <h1>${t(s.name)}</h1><p class="sub">${t(s.tip)}</p>
   <div id="view">${p ? `<img class="guide" src="${p.src}" alt="">` : `<div class="guide">${guide(s.id)}</div>`}</div>
-  ${p ? `<p class="small" style="margin-top:6px;color:var(${p.quality.issues.length ? '--warn' : '--accent'})">${p.quality.issues.length ? '⚠ ' + p.quality.issues.map(t).join(' · ') + '. ' + t('Retake if you can.') : '✓ ' + t('Sharp and well lit')} <span class="mute">(${p.w}×${p.h})</span></p>` : ''}
-  <button class="primary" id="coach">${t(coach ? 'Coach is on' : 'Start hands-free coach')}</button>
+  ${p && !s.xray ? `<p class="small" style="margin-top:6px;color:var(${p.quality.issues.length ? '--warn' : '--accent'})">${p.quality.issues.length ? '⚠ ' + p.quality.issues.map(t).join(' · ') + '. ' + t('Retake if you can.') : '✓ ' + t('Sharp and well lit')} <span class="mute">(${p.w}×${p.h})</span></p>` : ''}
+  ${s.xray ? `<label class="primary" style="display:block">${t('Upload X-ray image')}<input type="file" accept="image/*" id="lib" hidden></label>` : `<button class="primary" id="coach">${t(coach ? 'Coach is on' : 'Start hands-free coach')}</button>
   <label class="ghost" style="display:block;margin-top:8px">${t(p ? 'Retake' : 'Take photo')} (${t('full resolution')})<input type="file" accept="image/*" capture="environment" id="file" hidden></label>
-  <div class="row wrap" style="margin-top:8px"><button class="ghost" id="livebtn">${t('Live guide and auto-capture')}</button><label class="ghost">${t('Upload from library')}<input type="file" accept="image/*" id="lib" hidden></label></div>
+  <div class="row wrap" style="margin-top:8px"><button class="ghost" id="livebtn">${t('Live guide and auto-capture')}</button><label class="ghost">${t('Upload from library')}<input type="file" accept="image/*" id="lib" hidden></label></div>`}
   <h2>${t('Your photos')}</h2><div class="grid">${SHOTS.map(x => `<button class="shot ${x.id === s.id ? 'on' : ''}" data-shot="${x.id}">${draft.photos[x.id] ? `<b>✓</b><img src="${draft.photos[x.id].src}" alt="${t(x.name)}">` : t(x.name) + (x.optional ? '<br>' + t('(optional)') : '')}</button>`).join('')}</div>
   <button class="primary" id="review" ${ready ? '' : 'disabled'}>${t(ready ? 'Review and send' : 'Take the 5 main photos to continue')}</button>`;
   const take = async source => {
     try {
       draft.photos[s.id] = await prepare(source);
+      if (s.xray) draft.photos[s.id].quality.issues = []; // X-rays are dark by nature
       stopCamera();
       tries = draft.photos[s.id].quality.issues.length ? tries + 1 : 0;
       const skip = coach && tries >= 2;
@@ -159,7 +161,7 @@ function send() {
   <label class="card">＋ ${t('Add a short video')} <span class="mute small">${t('slow sweep of your teeth')}</span><input type="file" accept="video/*" capture="environment" id="video" hidden></label>
   <button class="card" id="voice" style="width:100%;text-align:left">${rec?.state === 'recording' ? '■ ' + t('Stop recording') : '● ' + t('Record a voice note')}</button>
   ${media(draft)}${draft.video || draft.voice ? `<button class="ghost" id="nomedia">${t('Remove')}</button>` : ''}
-  <label class="card small"><input type="checkbox" id="ok">${t('I agree to share these photos with my dentist. This is not an emergency service or a diagnosis.')}</label>
+  <label class="card small"><input type="checkbox" id="ok">${t('I agree to share these photos with my dentist. This is not an emergency service or a diagnosis.')} <a href="#/privacy">${t('Privacy')}</a></label>
   <button class="primary" id="go" disabled>${t('Send to dentist')}</button>`;
   on('#todoc', 'change', el => { draft.did = el.value; persist(); });
   on('#video', 'change', el => { const f = el.files[0]; if (!f) return; if (f.size > 50e6) return toast(t('Video is too large (50 MB max)')); draft.video = f; persist(); send(); });
@@ -373,7 +375,7 @@ async function review(id) {
   <p class="mute small" style="margin-top:4px">${t('View modes recolor the photo to help you look. They do not diagnose.')}</p>
   <div id="viewer"></div><div class="row" style="margin-top:6px"><button class="chip ${ui.pen ? 'on' : ''}" id="pen" aria-pressed="${ui.pen}">✎ ${t('Circle')}</button><button class="chip" id="undo">${t('Undo circle')}</button></div>${strip(c, ui.shot)}${media(c)}
   <button class="ghost" id="retake" style="margin-top:8px">${t('Ask for a new photo of this view')}</button>
-  <div class="card"><button class="ghost" id="scan">✦ ${t('Quick scan this photo')}</button><p class="mute small">${t('Test feature. Color-based guesses that can be wrong or miss problems. Nothing counts until you confirm it.')}</p><div id="sugs"></div></div>
+  <div class="card" ${ui.shot === 'xray' ? 'hidden' : ''}><button class="ghost" id="scan">✦ ${t('Quick scan this photo')}</button><p class="mute small">${t('Test feature. Color-based guesses that can be wrong or miss problems. Nothing counts until you confirm it.')}</p><div id="sugs"></div></div>
   <h2>${t('Mark as')}</h2><div class="row wrap">${Object.entries(FINDINGS).map(([k, [l, col]]) => `<button class="chip ${ui.type === k ? 'on' : ''}" data-type="${k}"><span style="color:${col}">●</span> ${t(l)}</button>`).join('')}</div>
   <div class="row"><select id="tooth"><option value="">${t('Tooth # (optional)')}</option>${Array.from({ length: 32 }, (_, i) => `<option ${ui.tooth == i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select><input id="mnote" placeholder="${t('Note for next mark')}" maxlength="200" value="${esc(ui.note)}"></div>
   <div id="marks"></div>
@@ -383,7 +385,7 @@ async function review(id) {
   <h2>${t('Reply to patient')} ${c.lang === 'es' ? `<span class="badge">${t('Spanish speaker')}</span>` : ''}</h2><div class="row wrap">${[...TEMPLATES[c.lang === 'es' ? 'es' : 'en'], ...custom()].map((x, i) => `<button class="chip" data-tpl="${i}" title="${esc(x)}">${esc(x.slice(0, 28))}…</button>`).join('')}<button class="chip" id="savetpl">＋ ${t('Save reply')}</button></div><textarea id="reply" rows="4" maxlength="2000" placeholder="${t('What you see and what to do next')}">${esc(c.reply)}</textarea>
   <select id="recall">${['', 'Within 48 hours', 'Within 2 weeks', '3 months', '6 months'].map(r => `<option value="${r}" ${c.recall === r ? 'selected' : ''}>${r ? t(r) : t('Next visit') + '…'}</option>`).join('')}</select>
   <h2>${t('Result preview')}</h2><p class="mute small">${t('Uses the photo selected above. Pick what treatment can achieve.')}</p>
-  <div class="row wrap">${Object.entries(GOALS).map(([k, l]) => `<button class="chip ${c.proj?.ops.includes(k) ? 'on' : ''}" data-op="${k}">${t(l)}</button>`).join('')}</div>
+  <div class="row wrap" ${ui.shot === 'xray' ? 'hidden' : ''}>${Object.entries(GOALS).map(([k, l]) => `<button class="chip ${c.proj?.ops.includes(k) ? 'on' : ''}" data-op="${k}">${t(l)}</button>`).join('')}</div>
   <div id="proj"></div>
   <textarea id="goals" rows="3" maxlength="600" placeholder="${t('Goals and timeline, for example: whiter in 2 weeks')}" aria-label="${t('Goals and timeline')}">${esc(c.proj?.goals)}</textarea>
   <label class="card small"><input type="checkbox" id="showproj" ${c.proj?.show ? 'checked' : ''}>${t('I approve this preview. Show it to the patient.')}</label>
@@ -501,7 +503,7 @@ async function route() {
   tabs.innerHTML = items.map(([h, i, l, k]) => `<a href="${h}" class="${k.includes(page) ? 'on' : ''}"><span>${i}</span>${l}</a>`).join('');
   if (!quiet) scrollTo(0, 0);
   if (page === 'send' && u) sendTo = await P.doctors();
-  const pages = { healing: () => C.healing(), openings: () => C.openings(), plans: () => C.plans(), prep: () => C.prep(id), today: () => C.today(), watch: () => C.watch(), fill: () => C.fill(), dplans: () => C.dplans(), owner: () => owner({ app, $, on, esc, t, toast, done: signedChange }), pay: () => P.pay(id), account: () => account({ app, $, on, esc, t, toast, done: signedChange }), '': home, family: household, profile: () => P.profile(id), doctors: () => P.doctorList(), me: () => P.doctorProfile(id), book: () => P.book(id), visits: () => P.visits('patient'), dvisits: () => P.visits('dentist'), messages: () => P.inboxMessages('patient'), dmessages: () => P.inboxMessages('dentist'), thread: () => P.thread('patient', id), dthread: () => P.thread('dentist', id), new: symptoms, capture, send, result: () => result(id), inbox, case: () => review(id), progress: () => compare(), brush, kit, invite: () => invited(id), invitenew: invite, office };
+  const pages = { healing: () => C.healing(), openings: () => C.openings(), plans: () => C.plans(), prep: () => C.prep(id), today: () => C.today(), watch: () => C.watch(), fill: () => C.fill(), dplans: () => C.dplans(), owner: () => owner({ app, $, on, esc, t, toast, done: signedChange }), pay: () => P.pay(id), privacy: () => privacy({ app }), account: () => account({ app, $, on, esc, t, toast, done: signedChange }), '': home, family: household, profile: () => P.profile(id), doctors: () => P.doctorList(), me: () => P.doctorProfile(id), book: () => P.book(id), visits: () => P.visits('patient'), dvisits: () => P.visits('dentist'), messages: () => P.inboxMessages('patient'), dmessages: () => P.inboxMessages('dentist'), thread: () => P.thread('patient', id), dthread: () => P.thread('dentist', id), new: symptoms, capture, send, result: () => result(id), inbox, case: () => review(id), progress: () => compare(), brush, kit, invite: () => invited(id), invitenew: invite, office };
   try { await (pages[page] ?? home)(); }
   catch (e) { console.warn(e); if (!cloud.on()) throw e; app.innerHTML = `<div class="card">${t('Could not reach the server. Check your connection and try again.')}<br><a class="ghost" href="#/account">${t('Account')}</a></div>`; }
 }
@@ -528,6 +530,7 @@ document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => { const 
 ['input', 'change', 'click'].forEach(e => app.addEventListener(e, () => { if (draft && /^#\/(new|capture|send)$/.test(location.hash)) persist(); }));
 addEventListener('hashchange', route);
 await cloud.init().catch(e => console.warn(e));
+if (cloud.isRecovering() && cloud.user()) location.replace('#/account'); // arrived from a password reset email
 draft = await getDraft().catch(() => null) ?? null;
 if (!location.hash && cloud.user()) location.replace({ doctor: '#/inbox', owner: '#/owner' }[cloud.user().role] ?? '#/');
 route();

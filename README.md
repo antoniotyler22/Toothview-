@@ -34,3 +34,11 @@ Not HIPAA ready yet. Needs Supabase Team plan, the HIPAA add-on, a signed BAA, M
 ## Care features
 
 Healing check-ins, earlier openings, treatment plan approval and visit day (`js/care.js`, tables in `supabase/care.sql`). Offers and reminders show inside the app; there are no phone push alerts. The typed-name consent is a record of agreement, not a certified e-signature: have the office confirm it meets local rules. Each dentist writes their own care instructions and consent text on their profile.
+
+## Accounts, notifications and records
+- `supabase/extras.sql`: notification subscriptions, the server-only signing key table and the access log (`audit_log`, read it in the Supabase table editor).
+- `supabase/functions/notify`: generic push alerts. The signing key is created on first use. On iPhone the app has to be added to the Home Screen.
+- `supabase/functions/delete-account`: a person deletes their own account. Dentists with patient checks are refused.
+- `js/privacy.js`: draft privacy notice. A lawyer has to review it.
+- Password reset needs the app's address set as the Site URL in Supabase, Authentication.
+- Not built: AI image analysis (needs a paid AI service, sends photos to it, and can need FDA clearance) and HIPAA setup (paid plan and a signed agreement).

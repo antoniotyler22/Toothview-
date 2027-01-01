@@ -7,7 +7,8 @@ import { METHODS } from './pay.js';
 
 export const URL_ = 'https://ovkhakdkytlyqfwkuwnc.supabase.co';
 const KEY = 'sb_publishable_9qJ5rysGZnreeF7h-RfuXw_gggpfBNJ';
-let db = null, me = null, snap = {};
+let db = null, me = null, snap = {}, recovering = false;
+const answered = new Set();
 const media = new Map(), known = new Map();
 
 export const user = () => me;
@@ -17,6 +18,7 @@ const must = ({ data, error }) => { if (error) throw error; return data; };
 
 export async function init() {
   if (!globalThis.supabase) return;
+  recovering = location.hash.includes('type=recovery'); // read before the library clears it
   db = globalThis.supabase.createClient(URL_, KEY);
   const { data } = await db.auth.getSession();
   if (data.session) await enter(data.session.user);
@@ -46,7 +48,42 @@ export async function signUp(email, password, name, role) {
   if (!data.session) return false;
   await enter(data.user); return true;
 }
-export async function signOut() { await db.auth.signOut(); me = null; snap = {}; media.clear(); known.clear(); photos.clear(); }
+export async function signOut() { await dropPush().catch(() => {}); await db.auth.signOut(); forget(); }
+function forget() { me = null; snap = {}; media.clear(); known.clear(); photos.clear(); answered.clear(); }
+
+// ---- Forgotten password and account deletion. ----
+export const isRecovering = () => recovering;
+export async function resetPassword(email) { must(await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); }
+export async function setPassword(password) { must(await db.auth.updateUser({ password })); recovering = false; }
+/** Returns '' when deleted, otherwise 'records', 'owner' or 'server'. */
+export async function deleteAccount(password) {
+  must(await db.auth.signInWithPassword({ email: me.email, password })); // proves it is really them
+  await dropPush().catch(() => {});
+  const r = must(await db.functions.invoke('delete-account', { body: { confirm: 'DELETE' } }));
+  if (r.error) return r.error;
+  await db.auth.signOut({ scope: 'local' }).catch(() => {}); forget(); return '';
+}
+
+// ---- Phone notifications. The server only ever sends a generic "you have an update". ----
+export const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const subscription = async () => pushPossible() ? (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null;
+export const pushOn = async () => !!(await subscription()) && Notification.permission === 'granted';
+export async function enablePush() {
+  if (await Notification.requestPermission() !== 'granted') return false;
+  const { key } = must(await db.functions.invoke('notify', { body: { action: 'key' } }));
+  const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const sub = await (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+  const { endpoint, keys } = sub.toJSON();
+  must(await db.from('push_subscriptions').upsert({ endpoint, p256dh: keys.p256dh, auth: keys.auth }));
+  return true;
+}
+async function dropPush() {
+  const sub = await subscription(); if (!sub) return;
+  await db.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+  await sub.unsubscribe();
+}
+// Never holds up or fails the action that caused it.
+const notify = (to, patient_id, doctor_id) => { db.functions.invoke('notify', { body: { to, patient_id, doctor_id } }).catch(() => {}); };
 
 // ---- What another person typed is checked before it reaches the page. ----
 const num = (v, lo, hi, d = 0) => Number.isFinite(+v) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, +v)) : d;
@@ -97,7 +134,7 @@ async function toCase(row) {
     plan: (r.plan ?? []).map(p => ({ what: str(p.what, 120), cost: str(p.cost, 30), ins: str(p.ins, 30) })), slots: (r.slots ?? []).map(time).filter(Boolean),
     seenAt: rev?.seen_at ? Date.parse(rev.seen_at) : 0, reviewedAt: rev?.reviewed_at ? Date.parse(rev.reviewed_at) : undefined,
   };
-  known.set(c.id, c.booked);
+  known.set(c.id, c.booked); if (c.status === 'reviewed') answered.add(c.id);
   return c;
 }
 const CASES = '*, reviews(*)';
@@ -118,6 +155,7 @@ export async function saveCase(c) {
   if (me.role === 'doctor') {
     const data = { reply: c.reply, dx: c.dx ?? '', proj: c.proj ?? null, recall: c.recall, status: c.status, explain: c.explain ?? null, decision: c.decision ?? '', draw: c.draw ?? [], marks: c.marks ?? [], plan: c.plan ?? [], slots: c.slots ?? [] };
     must(await db.from('reviews').upsert({ case_id: c.id, data, seen_at: c.seenAt ? new Date(c.seenAt).toISOString() : null, reviewed_at: c.reviewedAt ? new Date(c.reviewedAt).toISOString() : null }));
+    if (c.status === 'reviewed' && !answered.has(c.id)) { answered.add(c.id); notify('patient', c.pid, me.id); }
     return;
   }
   if (known.has(c.id)) { // after sending, a patient can only change the booked time
@@ -135,6 +173,7 @@ export async function saveCase(c) {
   const { patient, teeth, pain, symptoms, note, lang, kid, track, tray, wear, procedure, day, since } = c;
   must(await db.from('cases').insert({ id: c.id, patient_id: pid, doctor_id: c.did, data: { patient, teeth, pain, symptoms, note, lang, kid, track, tray, wear, procedure, day, since, photos, ...extra } }));
   known.set(c.id, null);
+  notify('doctor', pid, c.did);
 }
 export async function deleteCase(id) {
   const prefix = `${me.id}/${id}`;
@@ -219,11 +258,13 @@ export async function setKV(k, items) {
     } else if (k === 'threads') {
       const doctor = me.role === 'doctor';
       for (const m of item.messages.filter(x => !x.id)) must(await db.from('messages').insert({ patient_id: item.pid, doctor_id: item.did, from_doctor: doctor, body: m.text }));
+      if (item.messages.some(x => !x.id)) notify(doctor ? 'patient' : 'doctor', item.pid, item.did);
       const mark = doctor ? 'read_dentist' : 'read_patient';
       if ((item[mark] ?? 0) > (prev?.[mark] ?? 0)) must(await db.from('messages').update({ read_at: new Date().toISOString() }).eq('patient_id', item.pid).eq('doctor_id', item.did).eq('from_doctor', !doctor).is('read_at', null));
     } else if (k === 'visits') {
       if (!prev) must(await db.from('visits').insert({ id: item.id, patient_id: item.pid, doctor_id: item.did, type: item.type, starts_at: item.when, note: item.note }));
       else if (prev.status !== item.status) must(await db.from('visits').update({ status: item.status }).eq('id', item.id));
+      if (!prev || prev.status !== item.status) notify(me.role === 'doctor' ? 'patient' : 'doctor', item.pid, item.did);
     }
   }
   if (k === 'waitlist') for (const id of before.keys()) if (!items.some(x => x.id === id)) { const [p, d] = id.split('.'); must(await db.from('waitlist').delete().eq('patient_id', p).eq('doctor_id', d)); }

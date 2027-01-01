@@ -7,6 +7,7 @@ export const SHOTS = [
   { id: 'lower', name: 'Lower teeth', tip: 'Open wide, chin down, tongue back.' },
   { id: 'close', name: 'Problem tooth', tip: 'Get close and tap the tooth to focus.', optional: true },
   { id: 'gums', name: 'Gum line', tip: 'Lift the lip to show where gum meets tooth.', optional: true },
+  { id: 'xray', name: 'X-ray', tip: 'Have an X-ray from a dentist? Upload the image, or photograph the film against a bright screen.', optional: true, xray: true },
 ];
 const tooth = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${w / 2.6}"/>`;
 export function guide(id) {
