@@ -90,7 +90,7 @@ async function toCase(row) {
     symptoms: (d.symptoms ?? []).map(x => str(x, 60)), note: str(d.note), lang: oneOf(d.lang, ['en', 'es'], 'en'), kid: !!d.kid,
     track, tray: str(d.tray, 3), wear: str(d.wear, 40), procedure: str(d.procedure, 80), day: str(d.day, 3),
     photos, video: await file(d.video), voice: await file(d.voice),
-    reply: str(r.reply), recall: oneOf(r.recall, RECALLS), status: oneOf(r.status, ['new', 'reviewed'], 'new'), explain: r.explain ?? null,
+    reply: str(r.reply), dx: str(r.dx, 1000), recall: oneOf(r.recall, RECALLS), status: oneOf(r.status, ['new', 'reviewed'], 'new'), explain: r.explain ?? null,
     decision: oneOf(r.decision, DECISIONS[track] ?? []), draw: r.draw ?? [], messages: [],
     marks: (r.marks ?? []).filter(m => FIND.includes(m.type) && SHOT_IDS.includes(m.shot)).map(m => ({ shot: m.shot, type: m.type, x: num(m.x, 0, 1), y: num(m.y, 0, 1), tooth: num(m.tooth, 1, 32, '') || '', note: str(m.note, 200) })),
     plan: (r.plan ?? []).map(p => ({ what: str(p.what, 120), cost: str(p.cost, 30), ins: str(p.ins, 30) })), slots: (r.slots ?? []).map(time).filter(Boolean),
@@ -115,7 +115,7 @@ async function patientId(name) {
 }
 export async function saveCase(c) {
   if (me.role === 'doctor') {
-    const data = { reply: c.reply, recall: c.recall, status: c.status, explain: c.explain ?? null, decision: c.decision ?? '', draw: c.draw ?? [], marks: c.marks ?? [], plan: c.plan ?? [], slots: c.slots ?? [] };
+    const data = { reply: c.reply, dx: c.dx ?? '', recall: c.recall, status: c.status, explain: c.explain ?? null, decision: c.decision ?? '', draw: c.draw ?? [], marks: c.marks ?? [], plan: c.plan ?? [], slots: c.slots ?? [] };
     must(await db.from('reviews').upsert({ case_id: c.id, data, seen_at: c.seenAt ? new Date(c.seenAt).toISOString() : null, reviewed_at: c.reviewedAt ? new Date(c.reviewedAt).toISOString() : null }));
     return;
   }

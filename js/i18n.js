@@ -515,6 +515,12 @@ const ES = {
  'Consent form text':'Texto del consentimiento',
  'I agree to the exam and the treatment my dentist explained. I can ask questions or stop at any time.':'Acepto el examen y el tratamiento que mi dentista me explicó. Puedo preguntar o parar en cualquier momento.',
  'Waiting patients who can take it':'Pacientes en espera que pueden',
+ 'Diagnosis':'Diagnóstico',
+ 'Finding':'Hallazgo',
+ 'Note':'Nota',
+ 'Update review':'Actualizar revisión',
+ 'Written by the dentist. The patient sees it after you send the review.':'Lo escribe el dentista. El paciente lo ve cuando envías la revisión.',
+ 'Type or change the diagnosis':'Escribe o cambia el diagnóstico',
 };
 let lang = 'en';
 try { if (localStorage.getItem('tv-lang') === 'es') lang = 'es'; } catch {}

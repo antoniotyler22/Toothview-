@@ -16,6 +16,7 @@ export function visitNote(c, evalCode, findings, t = s => s, locale = 'en-US') {
     `${t('Type')}: ${t(TRACKS[c.track ?? 'check'])}${trackLine(c, t) ? ' (' + trackLine(c, t) + ')' : ''}`,
     `${t('Reported')}: ${t('Pain').toLowerCase()} ${c.pain}/10; ${t('Teeth').toLowerCase()} ${c.teeth.join(', ') || t('none picked')}; ${c.symptoms.map(t).join(', ') || t('No symptoms picked')}${c.note ? '; "' + c.note + '"' : ''}`,
     `${t('Dentist marks')}: ${c.marks.map((m, i) => `${i + 1}) ${t(findings[m.type][0])}${m.tooth ? ' #' + m.tooth : ''}${m.note ? ' - ' + m.note : ''}`).join('; ') || t('none')}`,
+    c.dx ? `${t('Diagnosis')}: ${c.dx}` : '',
     c.decision ? `${t('Decision')}: ${t(c.decision)}` : '', `${t('Reply')}: ${c.reply || '-'}`,
     `${t('Codes to confirm')}: D9996 + ${evalCode}. ${t('Coverage varies by plan.')}`].filter(Boolean).join('\n');
 }

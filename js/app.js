@@ -211,7 +211,11 @@ async function viewer(box, photo, marks, onTap, ink = () => [], onDraw) {
 }
 
 const numbered = (c, shot) => c.marks.map((m, i) => ({ ...m, n: i + 1 })).filter(m => m.shot === shot);
-const markList = (c, edit) => c.marks.map((m, i) => `<div class="card row between" style="--c:${FINDINGS[m.type][1]}"><div class="row"><span class="dot"></span><div><b>${i + 1}. ${t(FINDINGS[m.type][0])}${m.tooth ? ' · #' + m.tooth : ''}</b><div class="mute small">${shotName(m.shot)}${m.note ? ' · ' + esc(m.note) : ''}</div></div></div>${edit ? `<button class="ghost" data-del="${i}" aria-label="${t('Remove')}">✕</button>` : ''}</div>`).join('');
+const markList = c => c.marks.map((m, i) => `<div class="card row between" style="--c:${FINDINGS[m.type][1]}"><div class="row"><span class="dot"></span><div><b>${i + 1}. ${t(FINDINGS[m.type][0])}${m.tooth ? ' · #' + m.tooth : ''}</b><div class="mute small">${shotName(m.shot)}${m.note ? ' · ' + esc(m.note) : ''}</div></div></div></div>`).join('');
+const markEdit = (c, m, i) => `<div class="card" style="--c:${FINDINGS[m.type][1]}"><div class="row between"><div class="row"><span class="dot"></span><b>${i + 1}. ${shotName(m.shot)}</b></div><button class="ghost" data-del="${i}" aria-label="${t('Remove')}">✕</button></div>
+  <select data-edit="type" data-i="${i}" aria-label="${t('Finding')} ${i + 1}">${Object.entries(FINDINGS).map(([k, [l]]) => `<option value="${k}" ${m.type === k ? 'selected' : ''}>${t(l)}</option>`).join('')}</select>
+  <select data-edit="tooth" data-i="${i}" aria-label="${t('Tooth # (optional)')} ${i + 1}"><option value="">${t('Tooth # (optional)')}</option>${Array.from({ length: 32 }, (_, n) => `<option ${m.tooth == n + 1 ? 'selected' : ''}>${n + 1}</option>`).join('')}</select>
+  <input data-edit="note" data-i="${i}" aria-label="${t('Note')} ${i + 1}" placeholder="${t('Note')}" maxlength="200" value="${esc(m.note)}"></div>`;
 const strip = (c, cur) => `<div class="row" style="overflow-x:auto;margin-top:8px">${Object.entries(c.photos).map(([id, p]) => `<button data-photo="${id}" class="shot ${id === cur ? 'on' : ''}" style="flex:0 0 76px"><img src="${p.src}" alt="${shotName(id)}"></button>`).join('')}</div>`;
 const messageLink = href => `<a class="ghost noprint" href="${href}" style="margin-top:12px;display:block;text-align:center">✉ ${t('Message')}</a>`;
 let P, sendTo = [];
@@ -232,6 +236,7 @@ async function result(id, cur) {
   const tracker = `<div class="card">${step(true, t('Sent'), stamp(c.created))}${step(!!c.seenAt || done, t('Seen by your dentist'), c.seenAt ? stamp(c.seenAt) : done ? '' : t('Not yet'))}${step(done, t('Answered'), done ? (c.reviewedAt ? stamp(c.reviewedAt) : '') : t('Expected by') + ' ' + stamp(c.created + hours * 36e5))}${done ? '' : `<p class="mute small">${t("Severe swelling, fever, trouble breathing or swallowing: call 911 or go to an emergency room.")}</p>`}</div>`;
   const priced = plan.map(p => [money(p.cost), money(p.ins) ?? 0]), total = priced.length && priced.every(x => x[0] !== null) ? priced.reduce((n, [a, b]) => n + Math.max(0, a - b), 0) : null;
   app.innerHTML = `<div class="row between"><h1>${date(c.created)}</h1>${status(c)}</div>${tracker}
+  ${done && c.dx ? `<div class="card"><b>${t('Diagnosis')}</b><p style="white-space:pre-line">${esc(c.dx)}</p></div>` : ''}
   ${done && ex && ex.parts.some(Boolean) ? `<h2>${t('Explain it to me')}</h2>${['What we saw', 'What to do', 'If you wait'].map((h, i) => ex.parts[i] ? `<div class="card"><b>${t(h)}</b><p lang="${ex.lang}">${esc(ex.parts[i])}</p></div>` : '').join('')}<div class="row wrap noprint" style="margin-top:8px"><button class="ghost" id="hear">▶ ${t('Read it aloud')}</button><button class="ghost" id="other">${getLang() === 'es' ? 'English' : 'Español'}</button></div>` : ''}
   ${c.status === 'reviewed' ? `<div class="card"><b>${t("Dentist's notes")}</b><p>${esc(c.demo ? t(c.reply) : c.reply)}</p>${c.recall ? `<p class="mute small">${t('Next visit')}: ${t(c.recall)}</p><button class="ghost noprint" id="remind">${t('Remind me')}</button>` : ''}</div>` : ''}
   ${c.status === 'reviewed' && (plan.length || slots.length) ? `<h2>${t('Your plan')}</h2>${plan.map(p => { const price = money(p.cost), ins = money(p.ins); return `<div class="card"><div class="row between"><b>${esc(p.what)}</b><span>${price !== null ? dollars(price) : esc(p.cost)}</span></div>${ins !== null ? `<div class="row between mute small"><span>${t('Insurance estimate')}</span><span>− ${dollars(ins)}</span></div>` : ''}${price !== null ? `<div class="row between"><span>${t('You pay about')}</span><b class="stat">${dollars(Math.max(0, price - (ins ?? 0)))}</b></div>` : ''}</div>`; }).join('')}
@@ -343,7 +348,8 @@ async function review(id) {
   <div id="viewer"></div><div class="row" style="margin-top:6px"><button class="chip ${ui.pen ? 'on' : ''}" id="pen" aria-pressed="${ui.pen}">✎ ${t('Circle')}</button><button class="chip" id="undo">${t('Undo circle')}</button></div>${strip(c, ui.shot)}${media(c)}
   <h2>${t('Mark as')}</h2><div class="row wrap">${Object.entries(FINDINGS).map(([k, [l, col]]) => `<button class="chip ${ui.type === k ? 'on' : ''}" data-type="${k}"><span style="color:${col}">●</span> ${t(l)}</button>`).join('')}</div>
   <div class="row"><select id="tooth"><option value="">${t('Tooth # (optional)')}</option>${Array.from({ length: 32 }, (_, i) => `<option ${ui.tooth == i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select><input id="mnote" placeholder="${t('Note for next mark')}" maxlength="200" value="${esc(ui.note)}"></div>
-  <div id="marks">${markList(c, true)}</div>
+  <div id="marks"></div>
+  <h2>${t('Diagnosis')}</h2><p class="mute small">${t('Written by the dentist. The patient sees it after you send the review.')}</p><textarea id="dx" rows="3" maxlength="1000" placeholder="${t('Type or change the diagnosis')}" aria-label="${t('Diagnosis')}">${esc(c.dx)}</textarea>
   <h2>${t('Explain it to the patient')}</h2><p class="mute small">${t("Pick a starting text, then edit it. It is written in the patient's language.")}</p><div class="row wrap">${Object.keys(EXPLAIN).map(k => `<button class="chip ${c.explain?.key === k ? 'on' : ''}" data-ex="${k}">${t(FINDINGS[k][0])}</button>`).join('')}</div>
   ${['What we saw', 'What to do', 'If you wait'].map((h, i) => `<textarea data-part="${['saw', 'todo', 'wait'][i]}" rows="2" maxlength="300" placeholder="${t(h)}" aria-label="${t(h)}">${esc(c.explain?.[['saw', 'todo', 'wait'][i]])}</textarea>`).join('')}
   <h2>${t('Reply to patient')} ${c.lang === 'es' ? `<span class="badge">${t('Spanish speaker')}</span>` : ''}</h2><div class="row wrap">${[...TEMPLATES[c.lang === 'es' ? 'es' : 'en'], ...custom()].map((x, i) => `<button class="chip" data-tpl="${i}" title="${esc(x)}">${esc(x.slice(0, 28))}…</button>`).join('')}<button class="chip" id="savetpl">＋ ${t('Save reply')}</button></div><textarea id="reply" rows="4" maxlength="2000" placeholder="${t('What you see and what to do next')}">${esc(c.reply)}</textarea>
@@ -353,14 +359,17 @@ async function review(id) {
   <div class="row wrap" style="margin-top:10px">${c.slots.map((x, i) => `<button class="chip" data-unslot="${i}">${when(x)} ✕</button>`).join('')}</div>
   <div class="row"><input type="datetime-local" id="slot" aria-label="${t('Appointment time')}"><button class="ghost" id="addslot">${t('Offer time')}</button></div>${c.booked ? `<p><span class="badge done">${t('Booked')}</span> ${when(c.booked)}</p>` : ''}
   <h2>${t('Visit note for billing')}</h2><select id="evalcode" aria-label="${t('Evaluation code')}"><option>D0170</option><option>D0140</option><option>D0171</option></select><button class="ghost" id="copynote" style="margin-top:8px">${t('Copy visit note')}</button>
-  <button class="primary" id="finish">${t('Send review')}</button>${messageLink(`#/dthread/${(await profileFor(c)).id}.${await doctorFor(c)}`)}`;
+  <button class="primary" id="finish">${t(c.status === 'reviewed' ? 'Update review' : 'Send review')}</button>${messageLink(`#/dthread/${(await profileFor(c)).id}.${await doctorFor(c)}`)}`;
   const v = await viewer($('#viewer'), c.photos[ui.shot], () => numbered(c, ui.shot), async (x, y) => {
     c.marks.push({ shot: ui.shot, x, y, type: ui.type, tooth: ui.tooth, note: $('#mnote').value.trim() });
     $('#mnote').value = ui.note = '';
     await saveCase(c); list();
   }, () => c.draw.filter(d => d.shot === ui.shot).map(d => d.pts), async pts => { c.draw.push({ shot: ui.shot, pts }); await saveCase(c); });
   v.mode(ui.mode); v.pen(ui.pen);
-  const list = () => { $('#marks').innerHTML = markList(c, true); on('[data-del]', 'click', async el => { c.marks.splice(+el.dataset.del, 1); await saveCase(c); list(); v.draw(); }); };
+  const list = () => { $('#marks').innerHTML = c.marks.map((m, i) => markEdit(c, m, i)).join('');
+    on('[data-del]', 'click', async el => { c.marks.splice(+el.dataset.del, 1); await saveCase(c); list(); v.draw(); });
+    on('[data-edit]', 'change', async el => { const m = c.marks[+el.dataset.i]; m[el.dataset.edit] = el.value.trim(); if (el.dataset.edit === 'type') el.closest('.card').style.setProperty('--c', FINDINGS[m.type][1]); await saveCase(c); v.draw(); });
+  };
   list();
   const pick = (attr, key, el) => { ui[key] = el.dataset[attr]; $$(`[data-${attr}]`).forEach(b => b.classList.toggle('on', b === el)); };
   on('[data-mode]', 'click', el => { pick('mode', 'mode', el); v.mode(ui.mode); });
@@ -382,8 +391,8 @@ async function review(id) {
   const keep = async () => {
     const [saw, todo, wait] = ['saw', 'todo', 'wait'].map(k => $(`[data-part="${k}"]`).value.trim());
     c.explain = saw || todo || wait ? { key: c.explain?.key ?? '', lang: c.explain?.lang ?? (c.lang === 'es' ? 'es' : 'en'), saw, todo, wait } : null;
-    c.reply = $('#reply').value; c.recall = $('#recall').value; await saveCase(c); };
-  on('#reply,#recall,[data-part]', 'change', keep);
+    c.reply = $('#reply').value; c.dx = $('#dx').value.trim(); c.recall = $('#recall').value; await saveCase(c); };
+  on('#reply,#recall,#dx,[data-part]', 'change', keep);
   on('[data-ex]', 'click', async el => { const key = el.dataset.ex, lang = c.lang === 'es' ? 'es' : 'en', [saw, todo, wait] = EXPLAIN[key][lang]; c.explain = { key, lang, saw, todo, wait }; $(`[data-part="saw"]`).value = saw; $(`[data-part="todo"]`).value = todo; $(`[data-part="wait"]`).value = wait; $$('[data-ex]').forEach(b => b.classList.toggle('on', b === el)); await keep(); });
   on('#finish', 'click', async () => { if (!$('#reply').value.trim()) return toast(t('Write a short reply first')); c.status = 'reviewed'; c.reviewedAt ??= Date.now(); await keep(); toast(t('Review sent')); location.hash = '#/inbox'; });
 }
@@ -460,7 +469,8 @@ setInterval(refresh, 20000);
 document.addEventListener('visibilitychange', refresh);
 addEventListener('unhandledrejection', () => cloud.on() && toast(t('Could not reach the server. Check your connection and try again.')));
 document.querySelector('#lang').onclick = () => { setLang(getLang() === 'es' ? 'en' : 'es'); if (draft) draft.lang = getLang(); route(); };
-document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => location.hash = b.dataset.role === 'dentist' ? '#/inbox' : '#/');
+document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => { const [, page, id] = location.hash.split('/'), dentist = b.dataset.role === 'dentist';
+  location.hash = dentist ? (page === 'result' && id ? '#/case/' + id : '#/inbox') : (page === 'case' && id ? '#/result/' + id : '#/'); });
 ['input', 'change', 'click'].forEach(e => app.addEventListener(e, () => { if (draft && /^#\/(new|capture|send)$/.test(location.hash)) persist(); }));
 addEventListener('hashchange', route);
 await cloud.init().catch(e => console.warn(e));
